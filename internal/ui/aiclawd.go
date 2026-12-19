@@ -27,6 +27,7 @@ type askCard struct {
 }
 
 type clawdState struct {
+	turn    *clawdTurn
 	picker  enginePicker
 	p       *aiPanel
 	c       *ai.Clawd
@@ -95,6 +96,7 @@ func (s *clawdState) ensure() {
 		a.post(func() {
 			s.online = v == "online"
 			if !s.online {
+				s.cancelTurn()
 				s.picker.engine = ""
 				s.picker.model = ""
 				s.picker.requested = ""
@@ -150,6 +152,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 	case "me", "prefs", "usage":
 		s.readModel(e)
 	case "history":
+		s.cancelTurn()
 		var items []ai.ClawdHistoryItem
 		json.Unmarshal(e.Items, &items)
 		c.msgs = nil
@@ -167,7 +170,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 			c.busy = true
 			s.current()
 		} else if e.S == "idle" {
-			s.finish()
+			s.completeReply()
 		}
 	case "delta":
 		s.current().text += e.Text
@@ -185,7 +188,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 		m.text = e.Text
 		m.streaming = false
 	case "done":
-		s.finish()
+		s.completeReply()
 	case "ask":
 		card := &askCard{id: e.ID, qs: e.Questions}
 		card.picked = make([]map[string]bool, len(e.Questions))
@@ -207,6 +210,8 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 			}
 		}
 	case "error":
+		s.cancelTurn()
+		s.finish()
 		s.picker.requested = ""
 		c.msgs = append(c.msgs, &chatMsg{role: "error", text: e.Text})
 	}
@@ -215,6 +220,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 func (s *clawdState) send(text string) {
 	s.ensure()
 	if s.c == nil || !s.c.SendText(text) {
+		s.cancelTurn()
 		c := s.chat()
 		c.msgs = append(c.msgs, &chatMsg{role: "error", text: "Нет связи с Clawd — попробуйте чуть позже"})
 		return
@@ -224,12 +230,14 @@ func (s *clawdState) send(text string) {
 }
 
 func (s *clawdState) stop() {
+	s.cancelTurn()
 	if s.c != nil {
 		s.c.Send(map[string]any{"t": "stop"})
 	}
 }
 
 func (s *clawdState) reset() {
+	s.cancelTurn()
 	if s.c != nil {
 		s.c.Send(map[string]any{"t": "reset"})
 	}
@@ -247,6 +255,7 @@ func (p *aiPanel) clawdWho() string {
 	return ""
 }
 func (p *aiPanel) clawdLogout() {
+	p.cw.cancelTurn()
 	if p.cw.c != nil {
 		p.cw.c.Stop()
 	}
@@ -256,6 +265,7 @@ func (p *aiPanel) clawdLogout() {
 	p.a.save()
 }
 func (p *aiPanel) clawdRestart() {
+	p.cw.cancelTurn()
 	if p.cw.c != nil {
 		p.cw.c.Stop()
 	}

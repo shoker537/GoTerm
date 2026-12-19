@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -240,8 +239,9 @@ func (a *App) tile(gtx layout.Context, clk *widget.Clickable, ic iconT, ic_col c
 			)
 		})
 		call := m.Stop()
-		offset := f32.Pt(0, float32(room)*(1-p))
-		st := op.Affine(f32.Affine2D{}.Offset(offset)).Push(gtx.Ops)
+		// Snap the whole card so raster icons and their background move together.
+		dy := int(float32(room)*(1-p) + 0.5)
+		st := op.Offset(image.Pt(0, dy)).Push(gtx.Ops)
 		r := image.Rectangle{Max: dims.Size}
 		fillRR(gtx.Ops, r, gtx.Dp(10), mix(rgb(0x35393B), colBlue, .10*p))
 		pointer.CursorPointer.Add(gtx.Ops)

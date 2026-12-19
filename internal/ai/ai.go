@@ -55,10 +55,13 @@ func systemPrompt(tools Tools) string {
 }
 
 // Clawd accepts a single text message, without a separate system role.
-func ClawdMessage(tools Tools, text string) string {
+func ClawdMessage(tools Tools, text, id string) string {
 	prompt := sessionPrompt(tools)
 	if tools != nil {
-		prompt += "\nGoTerm передаёт вывод консоли только при включённом вложении. Этот канал не предоставляет прямых инструментов GoTerm. Не запускай серверные команды на локальном ПК. Если нужно, предложи команду для запуска в указанной вкладке."
+		prompt += fmt.Sprintf(`
+GoTerm уже подключён к этой сессии. Для выполнения команды ответь ровно одной строкой JSON без Markdown и пояснений, подставив команду вместо примера:
+{"goterm":%q,"command":"pwd"}
+Это запрос к GoTerm через текст ответа. Отдельный инструмент и новое подключение SSH не нужны. Не выполняй команды сервера на локальном ПК. GoTerm покажет команду пользователю и вернёт вывод после подтверждения. Запрашивай по одной неинтерактивной команде. При отказе остановись. Для обычного ответа используй текст.`, id)
 	}
 	return prompt + "\n\n--- Сообщение пользователя ---\n" + text
 }

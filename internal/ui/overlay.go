@@ -5,13 +5,13 @@ import (
 	"math"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -35,39 +35,53 @@ type menuItem struct {
 }
 
 type ctxMenu struct {
-	pos     image.Point
-	items   []*menuItem
-	appear  anim
-	closing bool
-	bg      widget.Clickable
+	pos       image.Point
+	items     []*menuItem
+	progress  float32
+	lastFrame time.Time
+	closing   bool
+	bg        widget.Clickable
 }
 
 func (a *App) showMenu(p image.Point, items []*menuItem) {
 	m := &ctxMenu{pos: p, items: items}
-	m.appear.from(0)
 	a.menu = m
 }
 
+func (m *ctxMenu) advance(now time.Time) float32 {
+	if !m.lastFrame.IsZero() {
+		dt := max(now.Sub(m.lastFrame), 0)
+		if m.closing {
+			m.progress -= float32(dt) / float32(140*time.Millisecond)
+		} else {
+			m.progress += float32(dt) / float32(180*time.Millisecond)
+		}
+		m.progress = clamp01(m.progress)
+	}
+	m.lastFrame = now
+	t := m.progress
+	return t * t * (3 - 2*t)
+}
+
 func (m *ctxMenu) layout(gtx layout.Context, a *App) {
-	for m.bg.Clicked(gtx) {
+	v := m.advance(gtx.Now)
+	for !m.closing && m.bg.Clicked(gtx) {
 		m.closing = true
 	}
 	for _, it := range m.items {
-		for it.clk.Clicked(gtx) {
+		for !m.closing && it.clk.Clicked(gtx) {
 			if !it.disabled && it.action != nil {
 				defer it.action()
 			}
 			m.closing = true
 		}
 	}
-	target := float32(1)
-	if m.closing {
-		target = 0
-	}
-	v := m.appear.to(gtx, target, 22)
-	if m.closing && v < 0.05 {
+	if m.closing && m.progress == 0 {
 		a.menu = nil
 		return
+	}
+	if m.closing || m.progress < 1 {
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	// full-screen catcher
 	m.bg.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -99,18 +113,20 @@ func (m *ctxMenu) layout(gtx layout.Context, a *App) {
 	if p.Y+dims.Size.Y > max.Y {
 		p.Y = max.Y - dims.Size.Y - gtx.Dp(8)
 	}
-	ev := easeOut(v)
-	st := op.Offset(p).Push(gtx.Ops)
-	sc := op.Affine(f32.Affine2D{}.Scale(f32.Pt(0, 0), f32.Pt(0.94+0.06*ev, 0.94+0.06*ev))).Push(gtx.Ops)
+	// Translate the entire menu by whole pixels without rescaling its icons.
+	p.Y += int(math.Round(float64(1-v) * float64(min(gtx.Dp(8), max.Y-p.Y-dims.Size.Y))))
+	defer op.Offset(p).Push(gtx.Ops).Pop()
+	if v < 1 {
+		defer paint.PushOpacity(gtx.Ops, v).Pop()
+	}
 	r := image.Rectangle{Max: dims.Size}
-	shadow(gtx, r, gtx.Dp(10), v)
-	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(colMain, v))
+	shadow(gtx, r, gtx.Dp(10), 1)
+	fillRR(gtx.Ops, r, gtx.Dp(10), colMain)
 	cl := clip.UniformRRect(r, gtx.Dp(10)).Push(gtx.Ops)
-	pointer.PassOp{}.Push(gtx.Ops)
+	pass := pointer.PassOp{}.Push(gtx.Ops)
 	call.Add(gtx.Ops)
+	pass.Pop()
 	cl.Pop()
-	sc.Pop()
-	st.Pop()
 }
 
 func shadow(gtx layout.Context, r image.Rectangle, rad int, v float32) {

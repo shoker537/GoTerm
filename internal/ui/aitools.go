@@ -78,7 +78,7 @@ func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (strin
 		card.sessionID, card.generation = tt.t.ID, tt.gen
 		tt.cur.streaming = false
 		tt.c.msgs = append(tt.c.msgs, card)
-		if tt.c.autoRun && tt.c.autoTabID == tt.t.ID && tt.c.autoGen == tt.gen {
+		if tt.c != tt.p.chats[aiClawd] && tt.c.autoRun && tt.c.autoTabID == tt.t.ID && tt.c.autoGen == tt.gen {
 			card.cmdState = cmdRunning
 			card.approve <- 1
 		}
@@ -268,7 +268,7 @@ func (p *aiPanel) submit(c *chat, text string) {
 		tools = tt
 	}
 	if p.cur == aiClawd {
-		p.cw.send(ai.ClawdMessage(tools, m.apiText))
+		p.cw.beginTurn(tt, m.apiText)
 		return
 	}
 	var s ai.Streamer
@@ -343,7 +343,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	for m.runC.Clicked(gtx) {
 		p.decide(m, 1)
 	}
-	for m.alwaysC.Clicked(gtx) {
+	for c != p.chats[aiClawd] && m.alwaysC.Clicked(gtx) {
 		c.autoRun = true
 		c.autoTabID, c.autoGen = m.sessionID, m.generation
 		p.decide(m, 1)
@@ -397,7 +397,12 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 									return a.button(gtx, &m.runC, icPlay, "Выполнить", 1)
 								}),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &m.alwaysC, nil, "Всегда", 0) }),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if c == p.chats[aiClawd] {
+										return layout.Dimensions{}
+									}
+									return a.button(gtx, &m.alwaysC, nil, "Всегда", 0)
+								}),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 									return a.button(gtx, &m.denyC, nil, "Отклонить", 2)
@@ -405,7 +410,13 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 							)
 						}),
 						layout.Rigid(layout.Spacer{Height: 6}.Layout),
-						layout.Rigid(label(a.th, 11, "«Всегда» — выполнять без вопросов в этой сессии до конца чата", colDim, font.Normal).Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							hint := "«Всегда» — выполнять без вопросов в этой сессии до конца чата"
+							if c == p.chats[aiClawd] {
+								hint = "После запуска вывод команды будет отправлен Clawd"
+							}
+							return label(a.th, 11, hint, colDim, font.Normal).Layout(gtx)
+						}),
 					)
 				case cmdRunning:
 					ch = append(ch,
