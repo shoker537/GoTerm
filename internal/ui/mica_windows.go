@@ -13,7 +13,7 @@ func enableAcrylic(hwnd uintptr) bool {
 	const (
 		immersiveDarkMode  = 20
 		cornerPreference   = 33
-		borderColor        = 34 // DWMWA_BORDER_COLOR
+		borderColor        = 34         // DWMWA_BORDER_COLOR
 		colorNone          = 0xFFFFFFFE // DWMWA_COLOR_NONE
 		systemBackdropType = 38
 		transientWindow    = 3 // DWMSBT_TRANSIENTWINDOW (Desktop Acrylic)
@@ -40,7 +40,32 @@ func enableAcrylic(hwnd uintptr) bool {
 	attribute(cornerPreference, 2)
 	// Suppress the compositor border in both active and inactive states.
 	attribute(borderColor, colorNone)
+	// Request minimal Acrylic tint. GoTerm paints its own theme color.
+	compose := windows.NewLazySystemDLL(`user32.dll`).NewProc(`SetWindowCompositionAttribute`)
+	if compose.Find() == nil {
+		const wcaAccentPolicy = 19
+		const acrylicBlurBehind = 4
+		policy := struct{ State, Flags, Tint, Animation uint32 }{State: acrylicBlurBehind, Tint: 0x01000000}
+		data := struct {
+			Attribute uint32
+			Policy    unsafe.Pointer
+			Size      uintptr
+		}{wcaAccentPolicy, unsafe.Pointer(&policy), unsafe.Sizeof(policy)}
+		if ok, _, _ := compose.Call(hwnd, uintptr(unsafe.Pointer(&data))); ok != 0 {
+			return true
+		}
+	}
 	return attribute(systemBackdropType, transientWindow)
+}
+
+func systemLight() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	v, _, err := k.GetIntegerValue("AppsUseLightTheme")
+	return err == nil && v != 0
 }
 
 // Windows stores the personalization accent as AABBGGRR.

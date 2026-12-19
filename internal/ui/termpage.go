@@ -176,7 +176,7 @@ func (a *App) layoutSearch(gtx layout.Context, t *Tab, area image.Point) {
 	st := op.Offset(p).Push(gtx.Ops)
 	r := image.Rect(0, 0, w, gtx.Dp(48))
 	shadow(gtx, r, gtx.Dp(10), v)
-	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x1A1A1D), v))
+	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(colMain, v))
 	cl := clip.Rect(r).Push(gtx.Ops)
 	pointer.CursorDefault.Add(gtx.Ops)
 	call.Add(gtx.Ops)

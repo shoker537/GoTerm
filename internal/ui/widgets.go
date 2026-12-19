@@ -78,6 +78,10 @@ func (a *App) button(gtx layout.Context, clk *widget.Clickable, ic *widget.Icon,
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		h := a.hov(clk).to(gtx, b2f(clk.Hovered()), 18)
 		p := a.hov(hk{clk}).to(gtx, b2f(clk.Pressed()), 30)
+		fg := colText
+		if kind == 1 || kind == 2 {
+			fg = rgb(0xFFFFFF)
+		}
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Top: 9, Bottom: 9, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
@@ -86,7 +90,7 @@ func (a *App) button(gtx layout.Context, clk *widget.Clickable, ic *widget.Icon,
 					if ic == nil {
 						return layout.Dimensions{}
 					}
-					d := icon(gtx, ic, 16, colText)
+					d := icon(gtx, ic, 16, fg)
 					if txt != "" {
 						d.Size.X += gtx.Dp(8)
 					}
@@ -96,7 +100,7 @@ func (a *App) button(gtx layout.Context, clk *widget.Clickable, ic *widget.Icon,
 					if txt == "" {
 						return layout.Dimensions{}
 					}
-					return label(a.th, 14, txt, colText, font.Medium).Layout(gtx)
+					return label(a.th, 14, txt, fg, font.Medium).Layout(gtx)
 				}),
 			)
 		})
@@ -171,7 +175,11 @@ func (a *App) field(gtx layout.Context, ed *widget.Editor, hint string, lead *wi
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	fillRR(gtx.Ops, r, gtx.Dp(8), mix(colControl, alpha(colBlue, .20), f))
+	idle := colControl
+	if lead == icSearch {
+		idle = colCard
+	}
+	fillRR(gtx.Ops, r, gtx.Dp(8), mix(idle, alpha(colBlue, .20), f))
 	call.Add(gtx.Ops)
 	return dims
 }

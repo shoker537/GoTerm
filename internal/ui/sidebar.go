@@ -18,20 +18,20 @@ import (
 )
 
 type sidebar struct {
-	drag                               hostDrag
-	a                                  *App
-	newFolder                          widget.Clickable
-	revealFolder                       *string
-	brand, navHome, navLocal, navQuick widget.Clickable
-	navSessions, navSettings, newHost  widget.Clickable
-	importClk, importClose             widget.Clickable
-	search                             widget.Editor
-	list                               widget.List
-	groupClk                           map[string]*widget.Clickable
-	groupAnim                          map[string]*anim
-	hostClk                            map[string]*widget.Clickable
-	hostMenu                           map[string]*widget.Clickable
-	xshellCount                        int
+	drag                              hostDrag
+	a                                 *App
+	newFolder                         widget.Clickable
+	revealFolder                      *string
+	navHome, navLocal, navQuick       widget.Clickable
+	navSessions, navSettings, newHost widget.Clickable
+	importClk, importClose            widget.Clickable
+	search                            widget.Editor
+	list                              widget.List
+	groupClk                          map[string]*widget.Clickable
+	groupAnim                         map[string]*anim
+	hostClk                           map[string]*widget.Clickable
+	hostMenu                          map[string]*widget.Clickable
+	xshellCount                       int
 }
 
 func (s *sidebar) init(a *App) {
@@ -79,9 +79,6 @@ func (s *sidebar) toggle(g string) {
 
 func (s *sidebar) events(gtx layout.Context) {
 	a := s.a
-	for s.brand.Clicked(gtx) {
-		a.openNewTabMenu(image.Pt(gtx.Dp(16), gtx.Dp(74)))
-	}
 	for s.navHome.Clicked(gtx) {
 		a.selectTab(nil)
 	}
@@ -165,29 +162,22 @@ func (s *sidebar) layout(gtx layout.Context) layout.Dimensions {
 
 func (s *sidebar) layoutBrand(gtx layout.Context) layout.Dimensions {
 	a := s.a
-	return s.brand.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		h := a.hov(&s.brand).to(gtx, b2f(s.brand.Hovered()), 18)
-		sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(48))
-		r := image.Rectangle{Max: sz}
-		fillRR(gtx.Ops, r, gtx.Dp(12), alpha(colCardHi, h))
-		pointer.CursorPointer.Add(gtx.Ops)
-		gtx.Constraints = layout.Exact(sz)
-		return layout.Inset{Left: 10, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return hrow(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					s := gtx.Dp(34)
-					rr := image.Rect(0, 0, s, s)
-					fillRR(gtx.Ops, rr, gtx.Dp(10), alpha(colBlue, .16))
-					g2 := gtx
-					g2.Constraints = layout.Exact(image.Pt(s, s))
-					layout.Center.Layout(g2, label(a.th, 15, ">_", colBlue, font.Bold).Layout)
-					return layout.Dimensions{Size: image.Pt(s, s)}
-				}),
-				layout.Rigid(layout.Spacer{Width: 12}.Layout),
-				layout.Flexed(1, label(a.th, 18, "GoTerm", colText, font.Medium).Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon(gtx, icUnfold, 18, colMuted) }),
-			)
-		})
+	sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(48))
+	gtx.Constraints = layout.Exact(sz)
+	return layout.Inset{Left: 10, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return hrow(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				s := gtx.Dp(34)
+				rr := image.Rect(0, 0, s, s)
+				fillRR(gtx.Ops, rr, gtx.Dp(10), alpha(colBlue, .16))
+				g2 := gtx
+				g2.Constraints = layout.Exact(image.Pt(s, s))
+				layout.Center.Layout(g2, label(a.th, 15, ">_", colBlue, font.Bold).Layout)
+				return layout.Dimensions{Size: image.Pt(s, s)}
+			}),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Flexed(1, label(a.th, 18, "GoTerm", colText, font.Medium).Layout),
+		)
 	})
 }
 

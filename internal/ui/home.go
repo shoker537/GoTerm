@@ -76,13 +76,7 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 	if len(recent) > 0 && !recent[0].LastUsed.IsZero() {
 		last = recent[0].Title()
 	}
-	name := a.userName
-	if name == "" {
-		name = "друг"
-	}
 	sections := []layout.Widget{
-		label(a.th, 23, "С возвращением, "+name+"!", colText, font.Medium).Layout,
-		layout.Spacer{Height: 16}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -243,7 +237,8 @@ func (a *App) tile(gtx layout.Context, clk *widget.Clickable, ic iconT, ic_col c
 		dy := int(float32(room)*(1-p) + 0.5)
 		st := op.Offset(image.Pt(0, dy)).Push(gtx.Ops)
 		r := image.Rectangle{Max: dims.Size}
-		fillRR(gtx.Ops, r, gtx.Dp(10), mix(rgb(0x35393B), colBlue, .10*p))
+		tileBG := mix(colCard, colText, .085)
+		fillRR(gtx.Ops, r, gtx.Dp(10), mix(tileBG, colBlue, .16*p))
 		pointer.CursorPointer.Add(gtx.Ops)
 		call.Add(gtx.Ops)
 		st.Pop()

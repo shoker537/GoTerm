@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -17,7 +18,10 @@ import (
 type settingsPage struct {
 	plan                              loginControls
 	page, family, cursor              int
-	nav                               [4]widget.Clickable
+	nav                               [5]widget.Clickable
+	modeButtons                       [4]widget.Clickable
+	accentButtons                     [8]widget.Clickable
+	mode, accent                      int
 	cancel                            widget.Clickable
 	base                              settingsValues
 	init                              bool
@@ -36,6 +40,7 @@ var cursorNames = []string{"Блок", "Черта", "Подчёркивание
 
 func (p *settingsPage) load(a *App) {
 	s := a.st.Settings
+	p.mode, p.accent = optionIndex(modes, s.Theme), optionIndex(accents, s.Accent)
 	p.list.Axis = layout.Vertical
 	for _, e := range []*widget.Editor{&p.fontSize, &p.scrollback, &p.claudeURL, &p.claudeKey, &p.claudeModel, &p.openaiURL, &p.openaiKey, &p.openaiModel} {
 		e.SingleLine = true
@@ -64,6 +69,7 @@ func (p *settingsPage) load(a *App) {
 func (p *settingsPage) apply(a *App) {
 	before := a.st.Settings
 	s := &a.st.Settings
+	s.Theme, s.Accent = modes[p.mode], accents[p.accent]
 	s.FontFamily = fontFamilies[p.family]
 	s.CursorStyle = p.cursor
 	if v, err := strconv.Atoi(strings.TrimSpace(p.fontSize.Text())); err == nil && v >= 8 && v <= 40 {
@@ -86,6 +92,8 @@ func (p *settingsPage) apply(a *App) {
 		a.toast("Не удалось сохранить: " + err.Error())
 		return
 	}
+	a.nextAccentCheck = time.Time{}
+	a.w.Invalidate()
 	p.load(a)
 	for _, t := range a.tabs {
 		a.applyViewSettings(t.View)
@@ -99,16 +107,17 @@ func (p *settingsPage) apply(a *App) {
 }
 
 type settingsValues struct {
+	mode, accent                                                               int
 	size, history, claudeURL, claudeKey, claudeModel, gptURL, gptKey, gptModel string
 	family, cursor                                                             int
 	blink, copySel, yolo                                                       bool
 }
 
 func (p *settingsPage) values() settingsValues {
-	return settingsValues{p.fontSize.Text(), p.scrollback.Text(), p.claudeURL.Text(), p.claudeKey.Text(), p.claudeModel.Text(), p.openaiURL.Text(), p.openaiKey.Text(), p.openaiModel.Text(), p.family, p.cursor, p.blink.Value, p.copySel.Value, p.yolo.Value}
+	return settingsValues{p.mode, p.accent, p.fontSize.Text(), p.scrollback.Text(), p.claudeURL.Text(), p.claudeKey.Text(), p.claudeModel.Text(), p.openaiURL.Text(), p.openaiKey.Text(), p.openaiModel.Text(), p.family, p.cursor, p.blink.Value, p.copySel.Value, p.yolo.Value}
 }
 
-var settingsNames = []string{"Терминал", "Claude", "ChatGPT", "Clawd"}
+var settingsNames = []string{"Терминал", "Claude", "ChatGPT", "Clawd", "Оформление"}
 
 func (p *settingsPage) selectPage(i int) {
 	p.page = i
@@ -123,6 +132,16 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			p.fontSize.SetText(n)
 		}
 		p.base.size = n
+	}
+	for i := range p.modeButtons {
+		if p.modeButtons[i].Clicked(gtx) {
+			p.mode = i
+		}
+	}
+	for i := range p.accentButtons {
+		if p.accentButtons[i].Clicked(gtx) {
+			p.accent = i
+		}
 	}
 	for i := range p.nav {
 		if p.nav[i].Clicked(gtx) {
@@ -264,16 +283,42 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 					if current == i {
 						bg, fg = colSelected, colBlue
 					}
+					showCheck := false
+					if p.page == 4 && !nav && (&btns[0] == &p.accentButtons[0] || &btns[0] == &p.accentButtons[4]) {
+						idx := i
+						if &btns[0] == &p.accentButtons[4] {
+							idx += 4
+						}
+						c := rgb(accentRGB[idx])
+						if idx == 0 {
+							c = systemAccent()
+						}
+						bg = mix(bg, c, .18)
+						if current == i {
+							showCheck = true
+							fg = colText
+						}
+					}
 					return card(g, bg, 8, func(g layout.Context) layout.Dimensions {
 						return layout.Inset{Top: 10, Bottom: 10}.Layout(g, func(g layout.Context) layout.Dimensions {
-							return layout.Center.Layout(g, label(a.th, 13, name, fg, font.SemiBold).Layout)
+							title := label(a.th, 13, name, fg, font.SemiBold)
+							if !showCheck {
+								return layout.Center.Layout(g, title.Layout)
+							}
+							return layout.Center.Layout(g, func(g layout.Context) layout.Dimensions {
+								return (layout.Flex{Alignment: layout.Middle}).Layout(g,
+									layout.Rigid(func(g layout.Context) layout.Dimensions { return icon(g, icCheck, 16, fg) }),
+									layout.Rigid(layout.Spacer{Width: 5}.Layout),
+									layout.Rigid(title.Layout),
+								)
+							})
 						})
 					})
 				})
 			})
 		}
 		return func(g layout.Context) layout.Dimensions {
-			if nav && g.Constraints.Max.X < g.Dp(360) {
+			if nav && g.Constraints.Max.X < g.Dp(530) {
 				return stack(6, group(items[:2]...), group(items[2:]...))(g)
 			}
 			if !nav && g.Constraints.Max.X < g.Dp(345) {
@@ -326,6 +371,13 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			panel("Курсор и выделение", icEdit, choice(p.cursors[:], cursorNames, p.cursor, false),
 				sw(&p.blink, "Мигающий курсор", "Только в активном терминале"), divider,
 				sw(&p.copySel, "Копировать при выделении", "Выделенный текст сразу попадает в буфер обмена.")),
+		}
+	case 4:
+		sections = []layout.Widget{
+			panel("Тема", icSettings, choice(p.modeButtons[:], []string{"Системная", "Светлая", "Тёмная", "OLED"}, p.mode, false), note("Системная тема следует настройкам Windows. OLED использует чёрный фон без прозрачности.", colDim)),
+			panel("Цвет акцента", icEdit,
+				choice(p.accentButtons[:4], []string{"Windows", "Синий", "Бирюзовый", "Зелёный"}, p.accent, false),
+				choice(p.accentButtons[4:], []string{"Фиолетовый", "Розовый", "Оранжевый", "Красный"}, p.accent-4, false)),
 		}
 	case 1, 2:
 		addr, k, m := &p.claudeURL, &p.claudeKey, &p.claudeModel

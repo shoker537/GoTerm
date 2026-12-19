@@ -250,7 +250,7 @@ func (tv *TermView) drawCursor(gtx layout.Context, t *term.Terminal, rows int) {
 	x0, x1 := tv.colX(cx), tv.colX(cx+w)
 	y0 := tv.pad + cy*int(tv.cellH)
 	y1 := y0 + int(tv.cellH)
-	cc := rgb(0xEDEDED)
+	cc := colTermFg
 	switch {
 	case !tv.focused:
 		strokeRR(gtx.Ops, image.Rect(x0, y0, x1, y1), 0, float32(gtx.Dp(1)), alpha(cc, 0.8))

@@ -73,6 +73,8 @@ type AISettings struct {
 
 // Settings is the app configuration.
 type Settings struct {
+	Theme        string            `json:"theme"`
+	Accent       string            `json:"accent"`
 	FontFamily   string            `json:"font_family"`
 	FontSize     float32           `json:"font_size"`
 	Scrollback   int               `json:"scrollback"`

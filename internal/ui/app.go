@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"os"
 	"sync"
 	"time"
 
@@ -54,7 +53,6 @@ type App struct {
 	acrylic         bool
 	nextAccentCheck time.Time
 	maximized       bool
-	userName        string
 
 	sb   sidebar
 	home homePage
@@ -78,7 +76,6 @@ type App struct {
 // New creates the app for window w.
 func New(w *app.Window) *App {
 	a := &App{w: w, th: newTheme(), st: store.Load(), anims: map[any]*anim{}}
-	a.userName = os.Getenv("USERNAME")
 	a.sb.init(a)
 	a.ai = newAIPanel(a)
 	return a
@@ -133,9 +130,13 @@ func (a *App) Run() error {
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			if !gtx.Now.Before(a.nextAccentCheck) {
-				updateAccent()
+				updateAppearance(a.st.Settings.Theme, a.st.Settings.Accent)
+				a.th.Palette.Bg, a.th.Palette.Fg = colMain, colText
 				a.th.Palette.ContrastBg = colAccentFill
 				a.nextAccentCheck = gtx.Now.Add(time.Second)
+			}
+			if optionIndex(modes, a.st.Settings.Theme) == 0 || optionIndex(accents, a.st.Settings.Accent) == 0 {
+				gtx.Execute(op.InvalidateCmd{At: a.nextAccentCheck})
 			}
 			a.drain()
 			a.layout(gtx)
@@ -214,8 +215,13 @@ func itoa(n int) string {
 
 func (a *App) layout(gtx layout.Context) {
 	sz := gtx.Constraints.Max
-	if a.acrylic {
-		paint.Fill(gtx.Ops, alpha(colWindow, .78))
+	if a.acrylic && a.st.Settings.Theme != "oled" {
+		opacity := float32(.42)
+		if colWindow.R < colText.R {
+			opacity = .90
+		}
+		paint.Fill(gtx.Ops, alpha(colWindow, opacity))
+		paintAcrylicGrain(gtx.Ops, sz)
 	} else {
 		paint.Fill(gtx.Ops, colWindow)
 	}

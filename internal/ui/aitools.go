@@ -372,7 +372,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	}
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return card(gtx, rgb(0x0E0E10), 10, func(gtx layout.Context) layout.Dimensions {
+		return card(gtx, colTermBg, 10, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				ch := []layout.FlexChild{
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -385,7 +385,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 						)
 					}),
 					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(mono(13, "$ "+m.cmd, rgb(0xCFE3C8))),
+					layout.Rigid(mono(13, "$ "+m.cmd, colGreen)),
 				}
 				switch m.cmdState {
 				case cmdPending:
@@ -429,7 +429,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X
-							return card(gtx, rgb(0x08080A), 8, func(gtx layout.Context) layout.Dimensions {
+							return card(gtx, colWindow, 8, func(gtx layout.Context) layout.Dimensions {
 								return layout.UniformInset(8).Layout(gtx, mono(12, lastLinesOf(m.output, 14), colMuted))
 							})
 						}),

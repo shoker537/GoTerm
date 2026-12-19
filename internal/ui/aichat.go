@@ -153,14 +153,14 @@ func (p *aiPanel) layoutMsg(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 				)
 			})
 			call := mc.Stop()
-			fillRR(gtx.Ops, image.Rectangle{Max: d.Size}, gtx.Dp(12), rgb(0x232327))
+			fillRR(gtx.Ops, image.Rectangle{Max: d.Size}, gtx.Dp(12), colCard)
 			call.Add(gtx.Ops)
 			return d
 		})
 	case "error":
-		return card(gtx, rgb(0x2A1414), 10, func(gtx layout.Context) layout.Dimensions {
+		return card(gtx, mix(colMain, colRed, .1), 10, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := label(a.th, 13, strings.TrimSpace(m.text), rgb(0xF5A3A3), font.Normal)
+				l := label(a.th, 13, strings.TrimSpace(m.text), colRed, font.Normal)
 				l.MaxLines = 0
 				return l.Layout(gtx)
 			})
@@ -211,7 +211,7 @@ func (p *aiPanel) layoutSeg(gtx layout.Context, s *segment) layout.Dimensions {
 	a := p.a
 	if !s.code {
 		l := material.Label(a.th, 14, s.text)
-		l.Color = rgb(0xD6D6DB)
+		l.Color = colMuted
 		l.Font = uiFont
 		l.State = &s.sel
 		l.LineHeightScale = 1.25
@@ -232,7 +232,7 @@ func (p *aiPanel) layoutSeg(gtx layout.Context, s *segment) layout.Dimensions {
 		}
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	return card(gtx, rgb(0x0E0E10), 10, func(gtx layout.Context) layout.Dimensions {
+	return card(gtx, colTermBg, 10, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: 12, Right: 4, Top: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -251,7 +251,7 @@ func (p *aiPanel) layoutSeg(gtx layout.Context, s *segment) layout.Dimensions {
 				return layout.Inset{Left: 12, Right: 12, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					l := material.Label(a.th, 13, s.text)
 					l.Font.Typeface = "Consolas"
-					l.Color = rgb(0xCFE3C8)
+					l.Color = colGreen
 					l.State = &s.sel
 					return l.Layout(gtx)
 				})
@@ -282,7 +282,7 @@ func (p *aiPanel) layoutPlan(gtx layout.Context, m *chatMsg) layout.Dimensions {
 		}))
 	}
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return card(gtx, rgb(0x151517), 10, func(gtx layout.Context) layout.Dimensions {
+		return card(gtx, colMain, 10, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, ch...)
 			})

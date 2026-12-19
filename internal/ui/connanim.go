@@ -55,7 +55,7 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 	defer sc.Pop()
 	r := image.Rect(0, 0, w, h)
 	shadow(gtx, r, gtx.Dp(16), fade)
-	fillRR(gtx.Ops, r, gtx.Dp(16), alpha(rgb(0x18181B), fade))
+	fillRR(gtx.Ops, r, gtx.Dp(16), alpha(colMain, fade))
 
 	// scene
 	lx, rx := float32(w)*0.2, float32(w)*0.8
@@ -101,7 +101,7 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 	}
 	// nodes
 	node := func(cx float32, ic interface{}, c, border colorT) {
-		fillCircle(gtx.Ops, cx, ly, nodeR, alpha(rgb(0x101012), fade))
+		fillCircle(gtx.Ops, cx, ly, nodeR, alpha(colWindow, fade))
 		ring(gtx, cx, ly, nodeR, float32(gtx.Dp(1.5)), alpha(border, fade))
 	}
 	node(lx, nil, colText, colBorder)
@@ -147,7 +147,7 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 		layout.Rigid(layout.Spacer{Height: 16}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if failed {
-				l := label(a.th, 13, t.err, rgb(0xF5A3A3), font.Normal)
+				l := label(a.th, 13, t.err, colRed, font.Normal)
 				l.MaxLines = 4
 				return l.Layout(gtx)
 			}

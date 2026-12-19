@@ -68,7 +68,6 @@ type aiPanel struct {
 	sl       slide
 	chats    [3]*chat
 	rail     [3]widget.Clickable
-	railSet  widget.Clickable
 	collap   widget.Clickable
 	newChat  widget.Clickable
 	cw       clawdState
@@ -145,16 +144,11 @@ func (p *aiPanel) stop(c *chat) {
 // ---- right icon rail ----
 
 func (p *aiPanel) layoutRail(gtx layout.Context) layout.Dimensions {
-	a := p.a
 	for i := range p.rail {
 		for p.rail[i].Clicked(gtx) {
 			p.toggle(i)
 			gtx.Execute(op.InvalidateCmd{})
 		}
-	}
-	for p.railSet.Clicked(gtx) {
-		a.set.selectPage(p.cur + 1)
-		a.openSettings()
 	}
 	w := gtx.Dp(56)
 	sz := image.Pt(w, gtx.Constraints.Max.Y)
@@ -167,9 +161,6 @@ func (p *aiPanel) layoutRail(gtx layout.Context) layout.Dimensions {
 		st.Pop()
 		y += gtx.Dp(48)
 	}
-	st := op.Offset(image.Pt(gtx.Dp(8), sz.Y-gtx.Dp(52))).Push(gtx.Ops)
-	p.railButton(gtx, &p.railSet, false, colMuted, "Настройки", func(gtx layout.Context, c colorNRGBA) { icon(gtx, icSettings, 22, c) })
-	st.Pop()
 	return layout.Dimensions{Size: sz}
 }
 

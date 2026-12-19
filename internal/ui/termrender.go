@@ -18,13 +18,14 @@ import (
 )
 
 type rowCache struct {
-	ops   op.Ops
-	call  op.CallOp
-	ver   uint64
-	mgen  int
-	cols  int
-	gen   int
-	valid bool
+	ops        op.Ops
+	call       op.CallOp
+	ver        uint64
+	mgen       int
+	cols       int
+	gen        int
+	valid      bool
+	background color.NRGBA
 }
 
 func xterm256(i uint8) color.NRGBA {
@@ -121,7 +122,7 @@ func (tv *TermView) recordRow(gtx layout.Context, l *term.Line) op.CallOp {
 		tv.cache[l] = rc
 	}
 	rc.gen = tv.gen
-	if rc.valid && rc.ver == l.Ver && rc.mgen == tv.mgen && rc.cols == tv.cols {
+	if rc.valid && rc.background == colTermBg && rc.ver == l.Ver && rc.mgen == tv.mgen && rc.cols == tv.cols {
 		return rc.call
 	}
 	rc.ops.Reset()
@@ -204,6 +205,7 @@ func (tv *TermView) recordRow(gtx layout.Context, l *term.Line) op.CallOp {
 		}
 	}
 	rc.call = m.Stop()
+	rc.background = colTermBg
 	rc.ver, rc.mgen, rc.cols, rc.valid = l.Ver, tv.mgen, tv.cols, true
 	return rc.call
 }

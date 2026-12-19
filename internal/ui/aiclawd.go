@@ -416,7 +416,7 @@ func (s *clawdState) layoutLogin(gtx layout.Context) layout.Dimensions {
 				}))
 		}
 		if s.loginErr != "" {
-			ch = append(ch, layout.Rigid(layout.Spacer{Height: 12}.Layout), txt(s.loginErr, rgb(0xF5A3A3)))
+			ch = append(ch, layout.Rigid(layout.Spacer{Height: 12}.Layout), txt(s.loginErr, colRed))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, ch...)
 	})
@@ -452,7 +452,7 @@ func (s *clawdState) layoutAsk(gtx layout.Context, c *askCard) layout.Dimensions
 			c.done, c.doneText = true, "Пропущено"
 		}
 	}
-	return card(gtx, rgb(0x17171A), 12, func(gtx layout.Context) layout.Dimensions {
+	return card(gtx, colMain, 12, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			var ch []layout.FlexChild
 			for qi, q := range c.qs {

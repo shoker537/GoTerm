@@ -123,9 +123,7 @@ func (m *ctxMenu) layout(gtx layout.Context, a *App) {
 	shadow(gtx, r, gtx.Dp(10), 1)
 	fillRR(gtx.Ops, r, gtx.Dp(10), colMain)
 	cl := clip.UniformRRect(r, gtx.Dp(10)).Push(gtx.Ops)
-	pass := pointer.PassOp{}.Push(gtx.Ops)
 	call.Add(gtx.Ops)
-	pass.Pop()
 	cl.Pop()
 }
 
@@ -145,7 +143,7 @@ func (a *App) menuRow(gtx layout.Context, it *menuItem) layout.Dimensions {
 			pointer.CursorPointer.Add(gtx.Ops)
 		}
 		gtx.Constraints = layout.Exact(sz)
-		tc := mix(rgb(0xC8C8CE), colText, h)
+		tc := mix(colMuted, colText, h)
 		if it.disabled {
 			tc = colDim
 		}
@@ -349,7 +347,7 @@ func (a *App) layoutToast(gtx layout.Context) {
 	st := op.Offset(p).Push(gtx.Ops)
 	r := image.Rectangle{Max: dims.Size}
 	shadow(gtx, r, gtx.Dp(10), v)
-	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x333336), v))
+	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(colMain, v))
 	call.Add(gtx.Ops)
 	st.Pop()
 }

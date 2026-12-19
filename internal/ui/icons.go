@@ -1,4 +1,4 @@
-﻿package ui
+package ui
 
 import (
 	"image"
@@ -33,7 +33,6 @@ var (
 	icClose     = mustIcon(icons.NavigationClose)
 	icDrop      = mustIcon(icons.NavigationArrowDropDown)
 	icRight     = mustIcon(icons.NavigationChevronRight)
-	icUnfold    = mustIcon(icons.NavigationUnfoldMore)
 	icComputer  = mustIcon(icons.HardwareComputer)
 	icServer    = mustIcon(icons.ActionDNS)
 	icHistory   = mustIcon(icons.ActionHistory)
