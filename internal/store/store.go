@@ -56,6 +56,10 @@ func itoa(n int) string {
 
 // AISettings holds assistant credentials.
 type AISettings struct {
+	UsePlan     bool   `json:"use_chatgpt_plan"`
+	PlanData    Secret `json:"chatgpt_session,omitempty"`
+	PlanHost    string `json:"chatgpt_host,omitempty"`
+	PlanModel   string `json:"chatgpt_model,omitempty"`
 	ClaudeURL   string `json:"claude_url"`
 	ClaudeKey   Secret `json:"claude_key"`
 	ClaudeModel string `json:"claude_model"`
@@ -69,16 +73,18 @@ type AISettings struct {
 
 // Settings is the app configuration.
 type Settings struct {
-	FontFamily    string     `json:"font_family"`
-	FontSize      float32    `json:"font_size"`
-	Scrollback    int        `json:"scrollback"`
-	CursorStyle   int        `json:"cursor_style"` // 0 block, 1 bar, 2 underline
-	CursorBlink   bool       `json:"cursor_blink"`
-	CopyOnSelect  bool       `json:"copy_on_select"`
-	HideImport    bool       `json:"hide_import_card"`
-	Collapsed     []string   `json:"collapsed_groups"`
-	AI            AISettings `json:"ai"`
-	AIPanelWidth  float32    `json:"ai_panel_width"`
+	FontFamily   string            `json:"font_family"`
+	FontSize     float32           `json:"font_size"`
+	Scrollback   int               `json:"scrollback"`
+	CursorStyle  int               `json:"cursor_style"` // 0 block, 1 bar, 2 underline
+	CursorBlink  bool              `json:"cursor_blink"`
+	CopyOnSelect bool              `json:"copy_on_select"`
+	HideImport   bool              `json:"hide_import_card"`
+	FolderColors map[string]string `json:"folder_colors,omitempty"`
+	Folders      []string          `json:"folders,omitempty"`
+	Collapsed    []string          `json:"collapsed_groups"`
+	AI           AISettings        `json:"ai"`
+	AIPanelWidth float32           `json:"ai_panel_width"`
 }
 
 // Store is the persistent state.
@@ -151,10 +157,29 @@ func NewID() string {
 	return hex.EncodeToString(b)
 }
 
+// RememberFolder keeps a group visible even after its last host moves out.
+func (s *Store) RememberFolder(name string) {
+	if name == "" {
+		return
+	}
+	for _, g := range s.Settings.Folders {
+		if name == g {
+			return
+		}
+	}
+	s.Settings.Folders = append(s.Settings.Folders, name)
+}
+
 // Groups returns sorted group names ("" last).
 func (s *Store) Groups() []string {
 	seen := map[string]bool{}
 	var out []string
+	for _, g := range s.Settings.Folders {
+		if g != "" && !seen[g] {
+			seen[g] = true
+			out = append(out, g)
+		}
+	}
 	for _, h := range s.Hosts {
 		if !seen[h.Group] {
 			seen[h.Group] = true
@@ -209,7 +234,9 @@ func (s *Store) Remove(id string) {
 
 // Merge adds imported hosts, skipping duplicates. Returns added count.
 func (s *Store) Merge(hosts []*Host) int {
-	key := func(h *Host) string { return strings.ToLower(h.Host + "|" + itoa(h.Port) + "|" + h.User + "|" + h.Name) }
+	key := func(h *Host) string {
+		return strings.ToLower(h.Host + "|" + itoa(h.Port) + "|" + h.User + "|" + h.Name)
+	}
 	seen := map[string]*Host{}
 	for _, h := range s.Hosts {
 		seen[key(h)] = h
@@ -228,4 +255,11 @@ func (s *Store) Merge(hosts []*Host) int {
 		n++
 	}
 	return n
+}
+
+// SaveSettings persists preferences without rewriting the host list.
+func (s *Store) SaveSettings() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return writeJSON(filepath.Join(s.dir, "settings.json"), s.Settings)
 }
