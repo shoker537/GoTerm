@@ -119,6 +119,7 @@ type Scroll struct {
 	flinger   fling.Animation
 	pid       pointer.ID
 	last      int
+	wheel     Wheel
 	// Leftover scroll.
 	scroll float32
 }
@@ -259,6 +260,7 @@ func (s *Scroll) Add(ops *op.Ops) {
 // Stop any remaining fling movement.
 func (s *Scroll) Stop() {
 	s.flinger = fling.Animation{}
+	s.wheel = Wheel{}
 }
 
 // Update state and report the scroll distance along axis.
@@ -318,7 +320,7 @@ func (s *Scroll) Update(cfg unit.Metric, q input.Source, t time.Time, axis Axis,
 			}
 			iscroll := int(s.scroll)
 			s.scroll -= float32(iscroll)
-			total += iscroll
+			s.wheel.Add(iscroll)
 		case pointer.Drag:
 			if !s.dragging || s.pid != e.PointerID {
 				continue
@@ -338,6 +340,7 @@ func (s *Scroll) Update(cfg unit.Metric, q input.Source, t time.Time, axis Axis,
 			}
 		}
 	}
+	total += s.wheel.Tick(t, q)
 	total += s.flinger.Tick(t)
 	if s.flinger.Active() {
 		q.Execute(op.InvalidateCmd{})

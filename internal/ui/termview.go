@@ -4,6 +4,7 @@ import (
 	"image"
 	"time"
 
+	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -50,7 +51,10 @@ type TermView struct {
 	focused      bool
 	wantFocus    bool
 	blinkStart   time.Time
-	scrollAcc    float32
+	scrollAcc    float32 // fractional lines for mouse reporting and alternate screens
+	pixelAcc     float32 // fractional pixels for local scrollback
+	wheel        gesture.Wheel
+	pixelOffset  int
 	size         image.Point
 	pendingCopy  bool
 	pendingPaste bool
@@ -67,11 +71,11 @@ func NewTermView(th *material.Theme, t *term.Terminal) *TermView {
 func (tv *TermView) Focus() { tv.wantFocus = true }
 
 // Copy / Paste are requested from menus; executed on the next frame.
-func (tv *TermView) Copy()               { tv.pendingCopy = true }
-func (tv *TermView) Paste()              { tv.pendingPaste = true }
-func (tv *TermView) PasteText(s string)  { tv.pendingText = s }
-func (tv *TermView) HasSelection() bool  { return tv.selA != tv.selB }
-func (tv *TermView) ClearSelection()     { tv.selA, tv.selB = term.Pos{}, term.Pos{} }
+func (tv *TermView) Copy()                { tv.pendingCopy = true }
+func (tv *TermView) Paste()               { tv.pendingPaste = true }
+func (tv *TermView) PasteText(s string)   { tv.pendingText = s }
+func (tv *TermView) HasSelection() bool   { return tv.selA != tv.selB }
+func (tv *TermView) ClearSelection()      { tv.selA, tv.selB = term.Pos{}, term.Pos{} }
 func (tv *TermView) GridSize() (int, int) { return tv.cols, tv.rows }
 
 // SelectAll selects history and screen.
@@ -97,6 +101,7 @@ func (tv *TermView) ScrollTo(row int64) {
 	t := tv.T
 	t.Lock()
 	defer t.Unlock()
+	tv.resetScroll()
 	top := t.TopAbs()
 	if row >= top && row < top+int64(tv.rows) {
 		return
@@ -114,6 +119,7 @@ func (tv *TermView) Layout(gtx layout.Context) layout.Dimensions {
 	cols := max(2, int(float32(sz.X-2*tv.pad-gtx.Dp(8))/tv.cellW))
 	rows := max(1, int(float32(sz.Y-2*tv.pad)/tv.cellH))
 	if cols != tv.cols || rows != tv.rows {
+		tv.resetScroll()
 		tv.cols, tv.rows = cols, rows
 		tv.T.Resize(cols, rows)
 		if tv.OnResize != nil {
@@ -122,14 +128,21 @@ func (tv *TermView) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	tv.update(gtx)
 	defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
-	fillRect(gtx.Ops, image.Rectangle{Max: sz}, colTermBg)
+	fillRect(gtx.Ops, image.Rectangle{Max: sz}, alpha(colTermBg, .55))
 
 	tv.gen++
 	t := tv.T
 	t.Lock()
+	ch := max(1, int(tv.cellH))
+	tv.advanceScroll(gtx, ch)
 	topAbs := t.TopAbs()
-	ch := int(tv.cellH)
-	for i := 0; i < rows; i++ {
+	viewport := clip.Rect(image.Rect(0, tv.pad, sz.X, tv.pad+rows*ch)).Push(gtx.Ops)
+	shift := op.Offset(image.Pt(0, -tv.pixelOffset)).Push(gtx.Ops)
+	visible := rows
+	if tv.pixelOffset != 0 {
+		visible++
+	}
+	for i := 0; i < visible; i++ {
 		l := t.ViewLine(i)
 		if l == nil {
 			continue
@@ -139,8 +152,10 @@ func (tv *TermView) Layout(gtx layout.Context) layout.Dimensions {
 		call.Add(gtx.Ops)
 		st.Pop()
 	}
-	tv.drawHighlights(gtx, topAbs, rows)
+	tv.drawHighlights(gtx, topAbs, visible)
 	tv.drawCursor(gtx, t, rows)
+	shift.Pop()
+	viewport.Pop()
 	view, sbLen := t.ViewOffset(), t.ScrollbackLen()
 	t.Unlock()
 	for l, rc := range tv.cache {
@@ -151,7 +166,7 @@ func (tv *TermView) Layout(gtx layout.Context) layout.Dimensions {
 	if sbLen > 0 && view > 0 { // scrollbar
 		avail := float32(sz.Y - 2*tv.pad)
 		h := max(avail*float32(rows)/float32(sbLen+rows), float32(gtx.Dp(24)))
-		pos := float32(sbLen-view) / float32(sbLen) * (avail - h)
+		pos := (float32(sbLen-view) + float32(tv.pixelOffset)/float32(ch)) / float32(sbLen) * (avail - h)
 		x := sz.X - gtx.Dp(7)
 		fillRR(gtx.Ops, image.Rect(x, tv.pad+int(pos), x+gtx.Dp(4), tv.pad+int(pos+h)), gtx.Dp(2), alpha(colText, 0.28))
 	}
@@ -194,7 +209,7 @@ func (tv *TermView) drawHighlights(gtx layout.Context, topAbs int64, rows int) {
 			continue
 		}
 		y := tv.rowY(r, topAbs)
-		fillRect(gtx.Ops, image.Rect(tv.colX(x0), y, tv.colX(x1), y+ch), alpha(rgb(0x3B82F6), 0.42))
+		fillRect(gtx.Ops, image.Rect(tv.colX(x0), y, tv.colX(x1), y+ch), alpha(colBlue, 0.42))
 	}
 }
 
@@ -251,4 +266,36 @@ func (tv *TermView) drawCursor(gtx layout.Context, t *term.Terminal, rows int) {
 			st.Pop()
 		}
 	}
+}
+func (tv *TermView) resetScroll() {
+	tv.wheel = gesture.Wheel{}
+	tv.pixelOffset = 0
+	tv.scrollAcc = 0
+	tv.pixelAcc = 0
+}
+
+// Called with the terminal locked. The first visible row may be partly clipped.
+func (tv *TermView) advanceScroll(gtx layout.Context, ch int) {
+	t := tv.T
+	if t.AltScreen() {
+		tv.wheel = gesture.Wheel{}
+		tv.pixelOffset = 0
+		return
+	}
+	delta := tv.wheel.Tick(gtx.Now, gtx.Source)
+	if t.ViewOffset() == 0 {
+		tv.pixelOffset = 0
+	}
+	if delta == 0 {
+		return
+	}
+	pixels := t.ViewOffset()*ch - tv.pixelOffset - delta
+	limit := t.ScrollbackLen() * ch
+	if pixels <= 0 || pixels >= limit {
+		tv.wheel = gesture.Wheel{}
+	}
+	pixels = min(limit, max(0, pixels))
+	view := (pixels + ch - 1) / ch
+	t.SetViewOffset(view)
+	tv.pixelOffset = view*ch - pixels
 }

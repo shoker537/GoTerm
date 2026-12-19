@@ -27,6 +27,7 @@ func (tv *TermView) input(b []byte) {
 		return
 	}
 	tv.T.Lock()
+	tv.resetScroll()
 	tv.T.SetViewOffset(0)
 	tv.T.Unlock()
 	tv.blinkStart = time.Now()
@@ -62,7 +63,7 @@ func writeClipboard(gtx layout.Context, s string) {
 // posAt converts a point to a cell boundary position (rounded) and the cell (floored).
 func (tv *TermView) posAt(p f32.Point) (bound term.Pos, cell term.Pos, col, row int) {
 	x := (p.X - float32(tv.pad)) / tv.cellW
-	y := (p.Y - float32(tv.pad)) / tv.cellH
+	y := (p.Y - float32(tv.pad-tv.pixelOffset)) / tv.cellH
 	row = int(y)
 	if y < 0 {
 		row = -1
@@ -161,6 +162,7 @@ func (tv *TermView) shortcut(name string) {
 
 func (tv *TermView) scrollBy(lines int) {
 	tv.T.Lock()
+	tv.resetScroll()
 	tv.T.SetViewOffset(tv.T.ViewOffset() + lines)
 	tv.T.Unlock()
 }
@@ -394,6 +396,14 @@ func (tv *TermView) onPointer(gtx layout.Context, e pointer.Event) {
 			report(0, false, false)
 		}
 	case pointer.Scroll:
+		if (mouseMode == 0 || shift) && !alt {
+			tv.pixelAcc += e.Scroll.Y
+			pixels := int(tv.pixelAcc)
+			tv.pixelAcc -= float32(pixels)
+			tv.wheel.Add(pixels)
+			gtx.Execute(op.InvalidateCmd{})
+			return
+		}
 		tv.scrollAcc += e.Scroll.Y / tv.cellH
 		lines := int(tv.scrollAcc)
 		if lines == 0 {
@@ -420,8 +430,7 @@ func (tv *TermView) onPointer(gtx layout.Context, e pointer.Event) {
 			for i := 0; i < min(abs(lines), 10); i++ {
 				tv.Send(term.EncodeKey(k, 0, 0, app))
 			}
-		default:
-			tv.scrollBy(-lines)
+
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
