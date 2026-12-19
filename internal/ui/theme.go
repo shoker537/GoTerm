@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/font/gofont"
 	"gioui.org/font/opentype"
@@ -21,7 +22,9 @@ import (
 	"gioui.org/widget/material"
 )
 
-func rgb(c uint32) color.NRGBA { return color.NRGBA{R: uint8(c >> 16), G: uint8(c >> 8), B: uint8(c), A: 255} }
+func rgb(c uint32) color.NRGBA {
+	return color.NRGBA{R: uint8(c >> 16), G: uint8(c >> 8), B: uint8(c), A: 255}
+}
 func alpha(c color.NRGBA, a float32) color.NRGBA {
 	c.A = uint8(float32(c.A) * clamp01(a))
 	return c
@@ -33,27 +36,35 @@ func mix(a, b color.NRGBA, t float32) color.NRGBA {
 }
 func clamp01(v float32) float32 { return float32(math.Max(0, math.Min(1, float64(v)))) }
 
-// Palette following the dark design mockup.
+// Keep terminal ANSI colors independent of the Windows UI accent.
 var (
-	colWindow  = rgb(0x0B0B0C)
-	colSidebar = rgb(0x0F0F10)
-	colMain    = rgb(0x141415)
-	colCard    = rgb(0x1A1A1C)
-	colCardHi  = rgb(0x222225)
-	colBorder  = rgb(0x26262A)
-	colText    = rgb(0xEDEDEF)
-	colMuted   = rgb(0x8B8B92)
-	colDim     = rgb(0x55555C)
-	colBlue    = rgb(0x2F6FEB)
-	colYellow  = rgb(0xE5B814)
-	colGreen   = rgb(0x22C55E)
-	colRed     = rgb(0xEF4444)
-	colOrange  = rgb(0xE8743B)
-	colClaude  = rgb(0xD97757)
-	colGPT     = rgb(0x10A37F)
-	colTermBg  = rgb(0x141415)
-	colTermFg  = rgb(0xDEDEE3)
+	colWindow                           = rgb(0x171A1B)
+	colSidebar                          = alpha(rgb(0x292E30), .72)
+	colMain                             = rgb(0x242829)
+	colCard                             = alpha(rgb(0x303435), .71)
+	colCardHi                           = alpha(rgb(0x494D4E), .80)
+	colControl                          = alpha(rgb(0xFFFFFF), .075)
+	colBorder                           = alpha(rgb(0xFFFFFF), .095)
+	colText                             = rgb(0xF5F5F6)
+	colMuted                            = rgb(0xCFD4D5)
+	colDim                              = rgb(0xACB5B8)
+	colYellow                           = rgb(0xEAC37A)
+	colGreen                            = rgb(0x69CDA0)
+	colRed                              = rgb(0xFF8884)
+	colOrange                           = rgb(0xE9A775)
+	colTermBg                           = rgb(0x19191B)
+	colTermFg                           = rgb(0xEBEBEE)
+	colBlue, colAccentFill, colSelected color.NRGBA
 )
+
+func updateAccent() {
+	c := systemAccent()
+	// Light icons on dark surfaces, dark enough button fills for white type.
+	l := (.2126*float32(c.R) + .7152*float32(c.G) + .0722*float32(c.B)) / 255
+	colBlue = mix(c, rgb(0xFFFFFF), (.72-l)/max(.01, 1-l))
+	colAccentFill = mix(c, rgb(0), 1-.39/max(.01, l))
+	colSelected = alpha(mix(rgb(0x414647), colBlue, .14), .88)
+}
 
 var termPalette = [16]color.NRGBA{
 	rgb(0x000000), rgb(0xCD3131), rgb(0x0DBC79), rgb(0xE5E510), rgb(0x2472C8), rgb(0xBC3FBC), rgb(0x11A8CD), rgb(0xE5E5E5),
@@ -104,10 +115,11 @@ func loadFonts() []font.FontFace {
 }
 
 func newTheme() *material.Theme {
+	updateAccent()
 	th := material.NewTheme()
 	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(loadFonts()))
 	th.Face = "UI"
-	th.Palette = material.Palette{Bg: colMain, Fg: colText, ContrastBg: colBlue, ContrastFg: colText}
+	th.Palette = material.Palette{Bg: colMain, Fg: colText, ContrastBg: colAccentFill, ContrastFg: colText}
 	th.TextSize = 14
 	return th
 }
@@ -127,7 +139,54 @@ func fillRR(ops *op.Ops, r image.Rectangle, rad int, c color.NRGBA) {
 }
 
 func strokeRR(ops *op.Ops, r image.Rectangle, rad int, w float32, c color.NRGBA) {
-	paint.FillShape(ops, c, clip.Stroke{Path: clip.UniformRRect(r, rad).Path(ops), Width: w}.Op())
+	if r.Empty() || w <= 0 || c.A == 0 {
+		return
+	}
+	if rad <= 0 {
+		paint.FillShape(ops, c, clip.Stroke{Path: clip.UniformRRect(r, 0).Path(ops), Width: w}.Op())
+		return
+	}
+	rad = min(rad, r.Dx()/2, r.Dy()/2)
+	width := max(1, int(math.Round(float64(w))))
+	// Fill an inset ring so a clipped half-stroke cannot thin the straight edges.
+	var path clip.Path
+	path.Begin(ops)
+	borderContour(&path, r, rad, false)
+	if inner := r.Inset(width); !inner.Empty() {
+		borderContour(&path, inner, max(0, rad-width), true)
+	}
+	paint.FillShape(ops, c, clip.Outline{Path: path.End()}.Op())
+}
+
+// Mirror the inner contour to give it opposite winding. Match Gio's RRect curves.
+func borderContour(p *clip.Path, r image.Rectangle, radius int, reverse bool) {
+	left, right := float32(r.Min.X), float32(r.Max.X)
+	top, bottom := float32(r.Min.Y), float32(r.Max.Y)
+	d := float32(radius)
+	dx := d
+	if reverse {
+		left, right = right, left
+		dx = -d
+	}
+	const k = 1 - 4*(math.Sqrt2-1)/3
+	p.MoveTo(f32.Pt(left+dx, top))
+	p.LineTo(f32.Pt(right-dx, top))
+	if d > 0 {
+		p.CubeTo(f32.Pt(right-k*dx, top), f32.Pt(right, top+k*d), f32.Pt(right, top+d))
+	}
+	p.LineTo(f32.Pt(right, bottom-d))
+	if d > 0 {
+		p.CubeTo(f32.Pt(right, bottom-k*d), f32.Pt(right-k*dx, bottom), f32.Pt(right-dx, bottom))
+	}
+	p.LineTo(f32.Pt(left+dx, bottom))
+	if d > 0 {
+		p.CubeTo(f32.Pt(left+k*dx, bottom), f32.Pt(left, bottom-k*d), f32.Pt(left, bottom-d))
+	}
+	p.LineTo(f32.Pt(left, top+d))
+	if d > 0 {
+		p.CubeTo(f32.Pt(left, top+k*d), f32.Pt(left+k*dx, top), f32.Pt(left+dx, top))
+	}
+	p.Close()
 }
 
 func fillCircle(ops *op.Ops, cx, cy, r float32, c color.NRGBA) {
@@ -135,14 +194,13 @@ func fillCircle(ops *op.Ops, cx, cy, r float32, c color.NRGBA) {
 	fillRR(ops, rr, int(r), c)
 }
 
-// card draws a rounded panel with border behind w.
+// card draws a rounded panel behind w.
 func card(gtx layout.Context, bg color.NRGBA, rad unit.Dp, w layout.Widget) layout.Dimensions {
 	m := op.Record(gtx.Ops)
 	dims := w(gtx)
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
 	fillRR(gtx.Ops, r, gtx.Dp(rad), bg)
-	strokeRR(gtx.Ops, r, gtx.Dp(rad), float32(gtx.Dp(1)), colBorder)
 	call.Add(gtx.Ops)
 	return dims
 }

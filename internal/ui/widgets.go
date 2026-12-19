@@ -31,10 +31,10 @@ func (a *App) navItem(gtx layout.Context, clk *widget.Clickable, ic *widget.Icon
 		sel := a.hov(hk{clk}).to(gtx, b2f(selected), 14)
 		sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(38))
 		r := image.Rectangle{Max: sz}
-		bg := alpha(colCard, max(h*0.7, sel))
+		bg := mix(alpha(colCardHi, h*.7), colSelected, sel)
 		fillRR(gtx.Ops, r, gtx.Dp(8), bg)
 		if sel > 0.01 {
-			strokeRR(gtx.Ops, r, gtx.Dp(8), float32(gtx.Dp(1)), alpha(colBorder, sel))
+			fillRR(gtx.Ops, image.Rect(gtx.Dp(3), gtx.Dp(11), gtx.Dp(6), sz.Y-gtx.Dp(11)), gtx.Dp(2), alpha(colBlue, sel))
 		}
 		pointer.CursorPointer.Add(gtx.Ops)
 		gtx.Constraints = layout.Exact(sz)
@@ -106,20 +106,18 @@ func (a *App) button(gtx layout.Context, clk *widget.Clickable, ic *widget.Icon,
 			dims.Size.X = gtx.Constraints.Min.X
 		}
 		r := image.Rectangle{Max: dims.Size}
-		var bg, border color.NRGBA
+		var bg color.NRGBA
 		switch kind {
 		case 1:
-			bg, border = mix(colBlue, rgb(0x4A84F0), h), alpha(colBlue, 0)
+			bg = mix(colAccentFill, colText, h*.075)
 		case 2:
-			bg, border = mix(rgb(0x3A1618), rgb(0x52201F), h), rgb(0x5A2324)
+			bg = mix(rgb(0x3A1618), rgb(0x52201F), h)
 		default:
-			bg, border = mix(rgb(0x1E1E21), rgb(0x2A2A2E), h), mix(colBorder, rgb(0x3A3A40), h)
+			bg = mix(colControl, colCardHi, h)
 		}
 		bg = mix(bg, colWindow, p*0.3)
 		fillRR(gtx.Ops, r, gtx.Dp(8), bg)
-		if border.A > 0 {
-			strokeRR(gtx.Ops, r, gtx.Dp(8), float32(gtx.Dp(1)), border)
-		}
+
 		pointer.CursorPointer.Add(gtx.Ops)
 		st := op.Offset(image.Pt((dims.Size.X-cw)/2, 0)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
@@ -173,8 +171,7 @@ func (a *App) field(gtx layout.Context, ed *widget.Editor, hint string, lead *wi
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	fillRR(gtx.Ops, r, gtx.Dp(8), rgb(0x161618))
-	strokeRR(gtx.Ops, r, gtx.Dp(8), float32(gtx.Dp(1)), mix(colBorder, colBlue, f))
+	fillRR(gtx.Ops, r, gtx.Dp(8), mix(colControl, alpha(colBlue, .20), f))
 	call.Add(gtx.Ops)
 	return dims
 }

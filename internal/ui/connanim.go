@@ -56,7 +56,6 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 	r := image.Rect(0, 0, w, h)
 	shadow(gtx, r, gtx.Dp(16), fade)
 	fillRR(gtx.Ops, r, gtx.Dp(16), alpha(rgb(0x18181B), fade))
-	strokeRR(gtx.Ops, r, gtx.Dp(16), float32(gtx.Dp(1)), alpha(colBorder, fade))
 
 	// scene
 	lx, rx := float32(w)*0.2, float32(w)*0.8
@@ -167,9 +166,13 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 				return layout.Dimensions{}
 			}
 			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &t.retryClk, icRefresh, "Повторить", 1) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &t.retryClk, icRefresh, "Повторить", 1)
+				}),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &t.dismissClk, nil, "Закрыть", 0) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &t.dismissClk, nil, "Закрыть", 0)
+				}),
 			)
 		}),
 	)
