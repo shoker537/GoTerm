@@ -8,8 +8,9 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/font"
-	"gioui.org/io/pointer"
 	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -40,14 +41,20 @@ type App struct {
 	qmu   sync.Mutex
 	queue []func()
 
-	tabs    []*Tab
-	active  *Tab
-	nextTab int
-	page    int
+	tabs        []*Tab
+	closing     []*Tab
+	settingsTab *Tab
+	tabStrip    layout.List
+	revealTab   *Tab
+	active      *Tab
+	nextTab     int
+	page        int
 
-	clipText  string
-	maximized bool
-	userName  string
+	clipText        string
+	acrylic         bool
+	nextAccentCheck time.Time
+	maximized       bool
+	userName        string
 
 	sb   sidebar
 	home homePage
@@ -114,10 +121,22 @@ func (a *App) Run() error {
 		case app.DestroyEvent:
 			a.save()
 			return e.Err
+		case app.Win32ViewEvent:
+			a.acrylic = false
+			if e.Valid() {
+				// Theme changes send synchronous messages to the HWND owner.
+				// Run them on that thread while Gio delivers the view event.
+				a.w.Run(func() { a.acrylic = enableAcrylic(e.HWND) })
+			}
 		case app.ConfigEvent:
 			a.maximized = e.Config.Mode == app.Maximized
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
+			if !gtx.Now.Before(a.nextAccentCheck) {
+				updateAccent()
+				a.th.Palette.ContrastBg = colAccentFill
+				a.nextAccentCheck = gtx.Now.Add(time.Second)
+			}
 			a.drain()
 			a.layout(gtx)
 			e.Frame(gtx.Ops)
@@ -131,20 +150,28 @@ func (a *App) onShortcut(name string) {
 		sh := localShells()[0]
 		a.openLocal(sh[0], sh[1])
 	case "ctrl+shift+w":
-		if a.active != nil {
-			a.closeTab(a.active)
+		if t := a.selectedTab(); t != nil {
+			a.closeTab(t)
 		}
 	case "ctrl+shift+f":
 		a.openSearch()
 	case "nexttab", "prevtab":
-		for i, t := range a.tabs {
-			if t == a.active {
+		tabs := a.visibleTabs()
+		if a.selectedTab() == nil && len(tabs) > 0 {
+			i := 0
+			if name == "prevtab" {
+				i = len(tabs) - 1
+			}
+			a.selectTab(tabs[i])
+			return
+		}
+		for i, t := range tabs {
+			if t == a.selectedTab() {
 				d := 1
 				if name == "prevtab" {
-					d = len(a.tabs) - 1
+					d = len(tabs) - 1
 				}
-				a.active = a.tabs[(i+d)%len(a.tabs)]
-				a.active.View.Focus()
+				a.selectTab(tabs[(i+d)%len(tabs)])
 				break
 			}
 		}
@@ -187,14 +214,13 @@ func itoa(n int) string {
 
 func (a *App) layout(gtx layout.Context) {
 	sz := gtx.Constraints.Max
-	paint.Fill(gtx.Ops, colWindow) // unbounded: also covers area exposed while resizing
+	if a.acrylic {
+		paint.Fill(gtx.Ops, alpha(colWindow, .78))
+	} else {
+		paint.Fill(gtx.Ops, colWindow)
+	}
 	layout.Flex{}.Layout(gtx,
 		layout.Rigid(a.sb.layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			s := image.Pt(gtx.Dp(1), gtx.Constraints.Max.Y)
-			fillRect(gtx.Ops, image.Rectangle{Max: s}, colBorder)
-			return layout.Dimensions{Size: s}
-		}),
 		layout.Flexed(1, a.layoutBody),
 	)
 	if a.menu != nil {
@@ -224,27 +250,10 @@ func (a *App) layout(gtx layout.Context) {
 	}
 }
 
-func (a *App) layoutMain(gtx layout.Context) layout.Dimensions {
-	fillRect(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, colMain)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(a.layoutHeader),
-		layout.Rigid(divider),
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			switch {
-			case a.page == pageSettings:
-				return a.set.layout(gtx, a)
-			case a.page == pageTerminal && a.active != nil:
-				return a.layoutTerminal(gtx, a.active)
-			}
-			return a.home.layout(gtx, a)
-		}),
-	)
-}
-
 // ---- header with tabs and window controls ----
 
 func (a *App) layoutHeader(gtx layout.Context) layout.Dimensions {
-	h := gtx.Dp(56)
+	h := gtx.Dp(40)
 	sz := image.Pt(gtx.Constraints.Max.X, h)
 	gtx.Constraints = layout.Exact(sz)
 	st := clip.Rect{Max: sz}.Push(gtx.Ops)
@@ -264,24 +273,21 @@ func (a *App) layoutHeader(gtx layout.Context) layout.Dimensions {
 		a.w.Perform(system.ActionClose)
 	}
 	for a.addTabClk.Clicked(gtx) {
-		a.openNewTabMenu(image.Pt(gtx.Dp(300), gtx.Dp(52)))
+		a.openNewTabMenu(image.Pt(a.mouse.X, h))
 	}
-	return layout.Inset{Left: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Left: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return hrow(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.Y = h
-				if a.page == pageTerminal && len(a.tabs) > 0 {
-					return a.layoutTabs(gtx)
-				}
-				ic, title := icDashboard, "Главная"
-				if a.page == pageSettings {
-					ic, title = icSettings, "Настройки"
-				}
-				return hrow(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon(gtx, ic, 22, colMuted) }),
-					layout.Rigid(layout.Spacer{Width: 12}.Layout),
-					layout.Rigid(label(a.th, 17, title, rgb(0xB8B8BE), font.Medium).Layout),
-				)
+				// Keep a draggable area even when the tab strip overflows.
+				width := gtx.Constraints.Max.X
+				gtx.Constraints.Min.X = 0
+				gtx.Constraints.Max.X = max(0, width-gtx.Dp(80))
+				tabs := layout.Inset{Top: 5, Bottom: 5}.Layout(gtx, a.layoutTabs)
+				drag := clip.Rect(image.Rect(tabs.Size.X, 0, width, h)).Push(gtx.Ops)
+				system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
+				drag.Pop()
+				return layout.Dimensions{Size: image.Pt(width, h)}
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.iconBtn(gtx, &a.addTabClk, icAdd, 18, colMuted)
@@ -297,7 +303,7 @@ func (a *App) layoutHeader(gtx layout.Context) layout.Dimensions {
 func (a *App) winBtn(gtx layout.Context, clk *widget.Clickable, kind int) layout.Dimensions {
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		h := a.hov(clk).to(gtx, b2f(clk.Hovered()), 20)
-		sz := image.Pt(gtx.Dp(46), gtx.Dp(56))
+		sz := image.Pt(gtx.Dp(46), gtx.Dp(40))
 		bg := alpha(colCardHi, h)
 		if kind == 2 {
 			bg = alpha(rgb(0xC42B1C), h)
@@ -310,34 +316,113 @@ func (a *App) winBtn(gtx layout.Context, clk *widget.Clickable, kind int) layout
 	})
 }
 
-func (a *App) layoutTabs(gtx layout.Context) layout.Dimensions {
-	var children []layout.FlexChild
-	for _, t := range a.tabs {
-		t := t
-		for t.tabClk.Clicked(gtx) {
-			a.active = t
-			t.View.Focus()
-		}
-		for t.closeClk.Clicked(gtx) {
-			defer a.closeTab(t)
-		}
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.layoutTab(gtx, t) }))
-		children = append(children, layout.Rigid(layout.Spacer{Width: 6}.Layout))
+// Keep terminal-only operations and the last active session independent of settings.
+func (a *App) visibleTabs() []*Tab {
+	if a.settingsTab == nil {
+		return a.tabs
 	}
-	return hrow(gtx, children...)
+	return append(a.tabs[:len(a.tabs):len(a.tabs)], a.settingsTab)
+}
+func (a *App) selectedTab() *Tab {
+	switch a.page {
+	case pageSettings:
+		return a.settingsTab
+	case pageTerminal:
+		return a.active
+	}
+	return nil
+}
+func (a *App) openSettings() {
+	if a.settingsTab == nil {
+		a.settingsTab = &Tab{Title: "Настройки"}
+		a.settingsTab.appear.from(0)
+	}
+	a.selectTab(a.settingsTab)
+}
+func (a *App) selectTab(t *Tab) {
+	a.revealTab = t
+	if t == nil {
+		a.page = pageHome
+		return
+	}
+	if t == a.settingsTab {
+		a.page = pageSettings
+		return
+	}
+	a.active = t
+	a.page = pageTerminal
+	t.View.Focus()
+}
+func (a *App) layoutTabs(gtx layout.Context) layout.Dimensions {
+	if a.page != pageTerminal && len(a.visibleTabs()) > 0 && a.modal == nil && a.menu == nil {
+		for {
+			ev, ok := gtx.Event(key.Filter{Name: "W", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift})
+			if !ok {
+				break
+			}
+			if k, ok := ev.(key.Event); ok && k.State == key.Press {
+				switch {
+				case k.Name == "W":
+					a.onShortcut("ctrl+shift+w")
+				case k.Modifiers.Contain(key.ModShift):
+					a.onShortcut("prevtab")
+				default:
+					a.onShortcut("nexttab")
+				}
+				break
+			}
+		}
+	}
+	for _, t := range a.visibleTabs() {
+		if t.closeClk.Clicked(gtx) {
+			a.closeTab(t)
+			break
+		}
+		if t.tabClk.Clicked(gtx) {
+			a.selectTab(t)
+		}
+	}
+	tabs := a.tabStripItems(gtx)
+	l := &a.tabStrip
+	l.ScrollAnyAxis = true
+	l.Alignment = layout.Middle
+	l.Gap = gtx.Dp(3)
+	if a.revealTab != nil {
+		for i, t := range tabs {
+			if t == a.revealTab {
+				if i <= l.Position.First || i >= l.Position.First+l.Position.Count-1 {
+					l.ScrollTo(i)
+				}
+				break
+			}
+		}
+		a.revealTab = nil
+	}
+	return l.Layout(gtx, len(tabs), func(gtx layout.Context, i int) layout.Dimensions { return a.layoutTab(gtx, tabs[i]) })
 }
 
 func (a *App) layoutTab(gtx layout.Context, t *Tab) layout.Dimensions {
-	ap := t.appear.to(gtx, 1, 10)
-	act := a.active == t
+	act := a.selectedTab() == t
+	var width float32
+	if t.exit != nil {
+		gtx = gtx.Disabled()
+		act = t.exit.selected
+		width = t.exit.width
+		defer paint.PushOpacity(gtx.Ops, t.exit.remaining).Pop()
+	} else {
+		width = easeOut(t.appear.to(gtx, 1, 10))
+	}
 	return t.tabClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		h := a.hov(&t.tabClk).to(gtx, b2f(t.tabClk.Hovered()), 18)
 		m := op.Record(gtx.Ops)
 		gtx.Constraints.Max.X = gtx.Dp(220)
-		dims := layout.Inset{Top: 8, Bottom: 8, Left: 12, Right: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := layout.Inset{Left: 10, Right: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return hrow(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					s := gtx.Dp(8)
+					if t == a.settingsTab || (t.exit != nil && t.exit.settings) {
+						return icon(gtx, icSettings, 14, colMuted)
+					}
+					s := gtx.Dp(7)
 					c := colGreen
 					switch t.state {
 					case tabConnecting:
@@ -352,7 +437,7 @@ func (a *App) layoutTab(gtx layout.Context, t *Tab) layout.Dimensions {
 					fillCircle(gtx.Ops, float32(s)/2, float32(s)/2, float32(s)/2, c)
 					return layout.Dimensions{Size: image.Pt(s, s)}
 				}),
-				layout.Rigid(layout.Spacer{Width: 9}.Layout),
+				layout.Rigid(layout.Spacer{Width: 7}.Layout),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.X = 0
 					c := mix(colMuted, colText, max(h, b2f(act)))
@@ -360,19 +445,18 @@ func (a *App) layoutTab(gtx layout.Context, t *Tab) layout.Dimensions {
 				}),
 				layout.Rigid(layout.Spacer{Width: 4}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.iconBtn(gtx, &t.closeClk, icClose, 13, alpha(colMuted, max(h, b2f(act))))
+					return a.iconBtn(gtx, &t.closeClk, icClose, 12, alpha(colMuted, max(h, b2f(act))))
 				}),
 			)
 		})
 		call := m.Stop()
-		w := int(float32(dims.Size.X) * easeOut(ap))
+		w := int(float32(dims.Size.X) * width)
 		r := image.Rect(0, 0, w, dims.Size.Y)
 		defer clip.Rect(r).Push(gtx.Ops).Pop()
 		if act {
-			fillRR(gtx.Ops, r, gtx.Dp(8), colCard)
-			strokeRR(gtx.Ops, r, gtx.Dp(8), float32(gtx.Dp(1)), colBorder)
+			fillRR(gtx.Ops, r, gtx.Dp(6), colSelected)
 		} else {
-			fillRR(gtx.Ops, r, gtx.Dp(8), alpha(colCard, h*0.6))
+			fillRR(gtx.Ops, r, gtx.Dp(6), alpha(colCardHi, h*0.65))
 		}
 		pointer.CursorPointer.Add(gtx.Ops)
 		call.Add(gtx.Ops)

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/widget"
@@ -23,24 +24,26 @@ const (
 
 // Tab is one terminal session.
 type Tab struct {
-	ID        int
-	Title     string
-	Host      *store.Host
-	LocalCmd  string
-	T         *term.Terminal
-	View      *TermView
-	s         sess.Session
-	out       chan []byte
-	state     tabState
-	stage     sess.Stage
-	err       string
-	started   time.Time
-	onlineAt  time.Time
-	cancel    context.CancelFunc
-	gen       int
+	lastOut  atomic.Int64
+	ID       int
+	Title    string
+	Host     *store.Host
+	LocalCmd string
+	T        *term.Terminal
+	View     *TermView
+	s        sess.Session
+	out      chan []byte
+	state    tabState
+	stage    sess.Stage
+	err      string
+	started  time.Time
+	onlineAt time.Time
+	cancel   context.CancelFunc
+	gen      int
 
 	tabClk, closeClk, retryClk, dismissClk widget.Clickable
 	appear                                 anim
+	exit                                   *tabExit
 }
 
 func (a *App) newTab(title string) *Tab {
@@ -68,8 +71,7 @@ func (a *App) newTab(title string) *Tab {
 	}
 	t.appear.from(0)
 	a.tabs = append(a.tabs, t)
-	a.active = t
-	a.page = pageTerminal
+	a.selectTab(t)
 	return t
 }
 
@@ -117,6 +119,7 @@ func (a *App) startIO(t *Tab, s sess.Session) {
 		for {
 			n, err := s.Read(buf)
 			if n > 0 {
+				t.lastOut.Store(time.Now().UnixNano())
 				t.T.Write(buf[:n])
 			}
 			if err != nil {
@@ -213,6 +216,17 @@ func (a *App) connect(t *Tab) {
 }
 
 func (a *App) closeTab(t *Tab) {
+	if t == nil || t.exit != nil {
+		return
+	}
+	if t == a.settingsTab {
+		a.beginTabExit(t, len(a.tabs))
+		a.settingsTab = nil
+		if a.page == pageSettings {
+			a.selectTab(a.active)
+		}
+		return
+	}
 	t.gen++
 	if t.cancel != nil {
 		t.cancel()
@@ -226,14 +240,19 @@ func (a *App) closeTab(t *Tab) {
 	}
 	for i, x := range a.tabs {
 		if x == t {
+			a.beginTabExit(t, i)
 			a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
 			if a.active == t {
 				a.active = nil
 				if len(a.tabs) > 0 {
 					a.active = a.tabs[min(i, len(a.tabs)-1)]
-					a.active.View.Focus()
+					if a.page == pageTerminal {
+						a.selectTab(a.active)
+					}
 				} else {
-					a.page = pageHome
+					if a.page == pageTerminal {
+						a.selectTab(a.settingsTab)
+					}
 				}
 			}
 			break

@@ -65,6 +65,8 @@ func (a *App) layoutTerminal(gtx layout.Context, t *Tab) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			sz := gtx.Constraints.Max
+			corner := clip.RRect{Rect: image.Rectangle{Max: sz}, NW: min(gtx.Dp(12), sz.X/2, sz.Y/2)}
+			defer corner.Push(gtx.Ops).Pop()
 			a.termOrigin = image.Pt(gtx.Dp(268)+gtx.Dp(1), gtx.Dp(57))
 			dims := t.View.Layout(gtx)
 			if t.state == tabConnecting || t.state == tabError || (t.Host != nil && gtx.Now.Sub(t.onlineAt).Seconds() < 0.7) {
@@ -75,7 +77,6 @@ func (a *App) layoutTerminal(gtx layout.Context, t *Tab) layout.Dimensions {
 			}
 			return dims
 		}),
-		layout.Rigid(divider),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.layoutStatus(gtx, t) }),
 	)
 }
@@ -83,7 +84,7 @@ func (a *App) layoutTerminal(gtx layout.Context, t *Tab) layout.Dimensions {
 func (a *App) layoutStatus(gtx layout.Context, t *Tab) layout.Dimensions {
 	sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(28))
 	gtx.Constraints = layout.Exact(sz)
-	fillRect(gtx.Ops, image.Rectangle{Max: sz}, colSidebar)
+	fillRect(gtx.Ops, image.Rectangle{Max: sz}, alpha(colTermBg, .55))
 	c, r := t.View.GridSize()
 	left := "Локальный · " + t.Title
 	if t.Host != nil {
@@ -153,7 +154,9 @@ func (a *App) layoutSearch(gtx layout.Context, t *Tab, area image.Point) {
 	g2.Constraints = layout.Exact(image.Pt(w, gtx.Dp(48)))
 	layout.Inset{Left: 8, Right: 6}.Layout(g2, func(gtx layout.Context) layout.Dimensions {
 		return hrow(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.field(gtx, &s.ed, "Найти в терминале", icSearch) }),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return a.field(gtx, &s.ed, "Найти в терминале", icSearch)
+			}),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				n := len(t.View.Matches)
@@ -174,7 +177,6 @@ func (a *App) layoutSearch(gtx layout.Context, t *Tab, area image.Point) {
 	r := image.Rect(0, 0, w, gtx.Dp(48))
 	shadow(gtx, r, gtx.Dp(10), v)
 	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x1A1A1D), v))
-	strokeRR(gtx.Ops, r, gtx.Dp(10), float32(gtx.Dp(1)), alpha(colBorder, v))
 	cl := clip.Rect(r).Push(gtx.Ops)
 	pointer.CursorDefault.Add(gtx.Ops)
 	call.Add(gtx.Ops)
