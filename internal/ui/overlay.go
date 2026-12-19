@@ -104,8 +104,7 @@ func (m *ctxMenu) layout(gtx layout.Context, a *App) {
 	sc := op.Affine(f32.Affine2D{}.Scale(f32.Pt(0, 0), f32.Pt(0.94+0.06*ev, 0.94+0.06*ev))).Push(gtx.Ops)
 	r := image.Rectangle{Max: dims.Size}
 	shadow(gtx, r, gtx.Dp(10), v)
-	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x18181A), v))
-	strokeRR(gtx.Ops, r, gtx.Dp(10), float32(gtx.Dp(1)), alpha(colBorder, v))
+	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(colMain, v))
 	cl := clip.UniformRRect(r, gtx.Dp(10)).Push(gtx.Ops)
 	pointer.PassOp{}.Push(gtx.Ops)
 	call.Add(gtx.Ops)
@@ -215,8 +214,7 @@ func (a *App) layoutModal(gtx layout.Context) {
 	st := op.Offset(p).Push(gtx.Ops)
 	r := image.Rectangle{Max: dims.Size}
 	shadow(gtx, r, gtx.Dp(14), v)
-	fillRR(gtx.Ops, r, gtx.Dp(14), alpha(rgb(0x18181A), v))
-	strokeRR(gtx.Ops, r, gtx.Dp(14), float32(gtx.Dp(1)), alpha(colBorder, v))
+	fillRR(gtx.Ops, r, gtx.Dp(14), alpha(colMain, v))
 	call.Add(gtx.Ops)
 	st.Pop()
 }
@@ -335,8 +333,7 @@ func (a *App) layoutToast(gtx layout.Context) {
 	st := op.Offset(p).Push(gtx.Ops)
 	r := image.Rectangle{Max: dims.Size}
 	shadow(gtx, r, gtx.Dp(10), v)
-	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x222226), v))
-	strokeRR(gtx.Ops, r, gtx.Dp(10), float32(gtx.Dp(1)), alpha(rgb(0x34343A), v))
+	fillRR(gtx.Ops, r, gtx.Dp(10), alpha(rgb(0x333336), v))
 	call.Add(gtx.Ops)
 	st.Pop()
 }

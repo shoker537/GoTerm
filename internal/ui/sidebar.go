@@ -18,7 +18,10 @@ import (
 )
 
 type sidebar struct {
+	drag                               hostDrag
 	a                                  *App
+	newFolder                          widget.Clickable
+	revealFolder                       *string
 	brand, navHome, navLocal, navQuick widget.Clickable
 	navSessions, navSettings, newHost  widget.Clickable
 	importClk, importClose             widget.Clickable
@@ -30,8 +33,6 @@ type sidebar struct {
 	hostMenu                           map[string]*widget.Clickable
 	xshellCount                        int
 }
-
-var folderColors = []color.NRGBA{rgb(0x2F6FEB), rgb(0x8B8B92), rgb(0xE5B814), rgb(0x22C55E), rgb(0xA855F7), rgb(0xE8743B)}
 
 func (s *sidebar) init(a *App) {
 	s.a = a
@@ -82,12 +83,11 @@ func (s *sidebar) events(gtx layout.Context) {
 		a.openNewTabMenu(image.Pt(gtx.Dp(16), gtx.Dp(74)))
 	}
 	for s.navHome.Clicked(gtx) {
-		a.page = pageHome
+		a.selectTab(nil)
 	}
 	for s.navSessions.Clicked(gtx) {
 		if a.active != nil {
-			a.page = pageTerminal
-			a.active.View.Focus()
+			a.selectTab(a.active)
 		} else {
 			a.toast("Нет открытых сессий — выберите хост слева")
 		}
@@ -100,7 +100,10 @@ func (s *sidebar) events(gtx layout.Context) {
 		a.openQuickConnect()
 	}
 	for s.navSettings.Clicked(gtx) {
-		a.page = pageSettings
+		a.openSettings()
+	}
+	for s.newFolder.Clicked(gtx) {
+		a.openFolderDialog(nil)
 	}
 	for s.newHost.Clicked(gtx) {
 		a.openHostEditor(nil)
@@ -121,21 +124,23 @@ func (s *sidebar) layout(gtx layout.Context) layout.Dimensions {
 	sz := image.Pt(w, gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(sz)
 	fillRect(gtx.Ops, image.Rectangle{Max: sz}, colSidebar)
-	return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: 6, Left: 19, Right: 13, Bottom: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(s.layoutBrand),
-			layout.Rigid(layout.Spacer{Height: 14}.Layout),
+			layout.Rigid(layout.Spacer{Height: 16}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.field(gtx, &s.search, "Поиск хостов", icSearch)
 			}),
 			layout.Rigid(layout.Spacer{Height: 10}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.navItem(gtx, &s.navLocal, icTerminal, color.NRGBA{}, "Локальный терминал", false, func(gtx layout.Context) layout.Dimensions { return a.kbd(gtx, "Ctrl⇧T") })
+				return a.navItem(gtx, &s.navLocal, icTerminal, colBlue, "Локальный терминал", false, func(gtx layout.Context) layout.Dimensions { return a.kbd(gtx, "Ctrl⇧T") })
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.navItem(gtx, &s.navQuick, icBolt, color.NRGBA{}, "Быстрое подключение", false, nil)
+				return a.navItem(gtx, &s.navQuick, icBolt, colBlue, "Быстрое подключение", false, nil)
 			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, divider) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, divider)
+			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.navItem(gtx, &s.navHome, icDashboard, color.NRGBA{}, "Главная", a.page == pageHome, nil)
 			}),
@@ -147,11 +152,13 @@ func (s *sidebar) layout(gtx layout.Context) layout.Dimensions {
 				return a.navItem(gtx, &s.navSessions, icComputer, color.NRGBA{}, "Сессии", a.page == pageTerminal, badge)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.navItem(gtx, &s.navSettings, icSettings, color.NRGBA{}, "Настройки", a.page == pageSettings, nil)
+				return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, divider)
 			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, divider) }),
 			layout.Flexed(1, s.layoutHosts),
 			layout.Rigid(s.layoutImportCard),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.navItem(gtx, &s.navSettings, icSettings, color.NRGBA{}, "Настройки", a.page == pageSettings, nil)
+			}),
 		)
 	})
 }
@@ -160,22 +167,20 @@ func (s *sidebar) layoutBrand(gtx layout.Context) layout.Dimensions {
 	a := s.a
 	return s.brand.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		h := a.hov(&s.brand).to(gtx, b2f(s.brand.Hovered()), 18)
-		sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(58))
+		sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(48))
 		r := image.Rectangle{Max: sz}
-		fillRR(gtx.Ops, r, gtx.Dp(12), mix(rgb(0x141416), colCard, h))
-		strokeRR(gtx.Ops, r, gtx.Dp(12), float32(gtx.Dp(1)), colBorder)
+		fillRR(gtx.Ops, r, gtx.Dp(12), alpha(colCardHi, h))
 		pointer.CursorPointer.Add(gtx.Ops)
 		gtx.Constraints = layout.Exact(sz)
 		return layout.Inset{Left: 10, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return hrow(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					s := gtx.Dp(38)
+					s := gtx.Dp(34)
 					rr := image.Rect(0, 0, s, s)
-					fillRR(gtx.Ops, rr, gtx.Dp(10), rgb(0x0A0A0B))
-					strokeRR(gtx.Ops, rr, gtx.Dp(10), float32(gtx.Dp(1)), colBorder)
+					fillRR(gtx.Ops, rr, gtx.Dp(10), alpha(colBlue, .16))
 					g2 := gtx
 					g2.Constraints = layout.Exact(image.Pt(s, s))
-					layout.Center.Layout(g2, label(a.th, 15, ">_", colText, font.Bold).Layout)
+					layout.Center.Layout(g2, label(a.th, 15, ">_", colBlue, font.Bold).Layout)
 					return layout.Dimensions{Size: image.Pt(s, s)}
 				}),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -186,56 +191,97 @@ func (s *sidebar) layoutBrand(gtx layout.Context) layout.Dimensions {
 	})
 }
 
+type folderTarget string
+
+type hostRow struct {
+	height int
+	group  string
+	idx    int
+	host   *store.Host
+}
+
 func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 	a := s.a
+	s.updateDrag(gtx)
 	filter := strings.TrimSpace(s.search.Text())
 	groups := a.st.Groups()
-	type row struct {
-		group string
-		idx   int
-		host  *store.Host
+	if len(groups) == 0 || groups[len(groups)-1] != "" {
+		groups = append(groups, "")
 	}
-	var rows []row
+	var rows []hostRow
 	for gi, g := range groups {
 		hosts := a.st.HostsIn(g, filter)
-		if filter != "" && len(hosts) == 0 {
+		if filter != "" && len(hosts) == 0 && !s.drag.active {
 			continue
 		}
-		rows = append(rows, row{group: g, idx: gi})
-		if !s.collapsed(g) || filter != "" {
-			for _, h := range hosts {
-				rows = append(rows, row{group: g, idx: gi, host: h})
+		if s.revealFolder != nil && *s.revealFolder == g {
+			s.list.List.ScrollTo(len(rows))
+			s.revealFolder = nil
+		}
+		if g != "" {
+			for {
+				ev, ok := gtx.Event(pointer.Filter{Target: folderTarget(g), Kinds: pointer.Press})
+				if !ok {
+					break
+				}
+				if e, ok := ev.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
+					a.openFolderMenu(g)
+				}
 			}
 		}
+		clk := clkFor(s.groupClk, g)
+		for clk.Clicked(gtx) {
+			s.toggle(g)
+		}
+		an := s.groupAnim[g]
+		if an == nil {
+			an = &anim{}
+			s.groupAnim[g] = an
+		}
+		open := an.to(gtx, b2f(!s.collapsed(g) || filter != ""), 20)
+		rows = append(rows, hostRow{group: g, idx: gi})
+		// Reveal the list from the top, clipping only its last visible row.
+		rowHeight := gtx.Dp(38)
+		remaining := int(float32(len(hosts)*rowHeight)*open + 0.5)
+		for _, h := range hosts {
+			if remaining <= 0 {
+				break
+			}
+			rows = append(rows, hostRow{group: g, idx: gi, host: h, height: min(rowHeight, remaining)})
+			remaining -= rowHeight
+		}
 	}
-	rows = append(rows, row{idx: -1})
-	return s.list.List.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
+	rows = append(rows, hostRow{idx: -1}, hostRow{idx: -2})
+	dims := s.list.List.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
 		r := rows[i]
+		if r.idx == -2 {
+			return a.navItem(gtx, &s.newFolder, icNewFolder, color.NRGBA{}, "Новая папка", false, nil)
+		}
 		if r.idx == -1 {
-			return a.navItem(gtx, &s.newHost, icNewFolder, color.NRGBA{}, "Новый хост", false, nil)
+			return a.navItem(gtx, &s.newHost, icAdd, color.NRGBA{}, "Новый хост", false, nil)
 		}
 		if r.host == nil {
 			clk := clkFor(s.groupClk, r.group)
-			for clk.Clicked(gtx) {
-				s.toggle(r.group)
-			}
 			name := r.group
 			if name == "" {
-				name = "Без группы"
+				name = "Без папки"
 			}
-			an := s.groupAnim[r.group]
-			if an == nil {
-				an = &anim{}
-				s.groupAnim[r.group] = an
-			}
-			rot := an.to(gtx, b2f(!s.collapsed(r.group)), 16)
-			return a.navItem(gtx, clk, icFolder, folderColors[r.idx%len(folderColors)], name, false, func(gtx layout.Context) layout.Dimensions {
+			rot := s.groupAnim[r.group].v
+			d := a.navItem(gtx, clk, icFolder, a.folderColor(r.group), name, false, func(gtx layout.Context) layout.Dimensions {
 				ic := icRight
 				if rot > 0.5 {
 					ic = icDrop
 				}
 				return icon(gtx, ic, 18, colDim)
 			})
+			if r.group != "" {
+				st := clip.Rect{Max: d.Size}.Push(gtx.Ops)
+				pass := pointer.PassOp{}.Push(gtx.Ops)
+				event.Op(gtx.Ops, folderTarget(r.group))
+				pass.Pop()
+				st.Pop()
+			}
+			return d
 		}
 		h := r.host
 		clk := clkFor(s.hostClk, h.ID)
@@ -251,7 +297,8 @@ func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 				a.openHostMenu(h, image.Point{})
 			}
 		}
-		return layout.Inset{Left: 22}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		defer clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, r.height)}.Push(gtx.Ops).Pop()
+		dims := layout.Inset{Left: 22}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			online := false
 			for _, t := range a.tabs {
 				if t.Host == h && t.state == tabOnline {
@@ -273,7 +320,11 @@ func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 			st.Pop()
 			return d
 		})
+		dims.Size.Y = r.height
+		return dims
 	})
+	s.drawDrag(gtx, rows, dims.Size)
+	return dims
 }
 
 func (s *sidebar) layoutImportCard(gtx layout.Context) layout.Dimensions {
@@ -282,7 +333,7 @@ func (s *sidebar) layoutImportCard(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	return layout.Inset{Top: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return card(gtx, rgb(0x121214), 12, func(gtx layout.Context) layout.Dimensions {
+		return card(gtx, colCard, 12, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -290,15 +341,16 @@ func (s *sidebar) layoutImportCard(gtx layout.Context) layout.Dimensions {
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								sz := gtx.Dp(40)
 								r := image.Rect(0, 0, sz, sz)
-								fillRR(gtx.Ops, r, gtx.Dp(8), rgb(0x0C0C0D))
-								strokeRR(gtx.Ops, r, gtx.Dp(8), float32(gtx.Dp(1)), rgb(0x34343A))
+								fillRR(gtx.Ops, r, gtx.Dp(8), alpha(colWindow, .55))
 								st := op.Offset(image.Pt(gtx.Dp(10), gtx.Dp(10))).Push(gtx.Ops)
 								icon(gtx, icImport, 20, colText)
 								st.Pop()
 								return layout.Dimensions{Size: r.Max}
 							}),
 							layout.Flexed(1, layout.Spacer{}.Layout),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.iconBtn(gtx, &s.importClose, icClose, 14, colMuted) }),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.iconBtn(gtx, &s.importClose, icClose, 14, colMuted)
+							}),
 						)
 					}),
 					layout.Rigid(layout.Spacer{Height: 14}.Layout),

@@ -64,6 +64,7 @@ func (a *App) openTermMenu(t *Tab, p image.Point) {
 func (a *App) openHostMenu(h *store.Host, p image.Point) {
 	a.showMenu(a.mouse, []*menuItem{
 		{ic: icPlay, text: "Подключиться", action: func() { a.openHost(h) }},
+		{ic: icFolder, text: "Переместить в папку…", action: func() { a.openFolderDialog(h) }},
 		{ic: icEdit, text: "Изменить", action: func() { a.openHostEditor(h) }},
 		{ic: icCopy, text: "Копировать адрес", hint: h.Address(), action: func() { a.clipText = h.Address() }},
 		{sep: true},
@@ -146,7 +147,9 @@ func (e *hostEditor) apply(a *App) *store.Host {
 		a.st.Hosts = append(a.st.Hosts, h)
 	}
 	h.Name = strings.TrimSpace(e.name.Text())
+	a.st.RememberFolder(h.Group)
 	h.Group = strings.TrimSpace(e.group.Text())
+	a.st.RememberFolder(h.Group)
 	h.Host = host
 	h.Port, _ = strconv.Atoi(strings.TrimSpace(e.port.Text()))
 	if h.Port == 0 {
@@ -192,7 +195,7 @@ func (e *hostEditor) body(gtx layout.Context, a *App) layout.Dimensions {
 		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		two(col("Название", &e.name, "Мой сервер"), col("Группа", &e.group, "Папка")),
+		two(col("Название", &e.name, "Мой сервер"), col("Папка", &e.group, "Без папки")),
 		two(col("Хост", &e.host, "example.com или IP"), col("Порт", &e.port, "22")),
 		two(col("Пользователь", &e.user, "root"), col("Пароль", &e.pass, "необязательно")),
 		f("Приватный ключ (путь)", &e.key, `C:\Users\…\.ssh\id_ed25519 — или пусто`),
@@ -203,9 +206,13 @@ func (e *hostEditor) body(gtx layout.Context, a *App) layout.Dimensions {
 				layout.Flexed(1, layout.Spacer{}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &e.cancelC, nil, "Отмена", 0) }),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &e.saveC, nil, "Сохранить", 0) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &e.saveC, nil, "Сохранить", 0)
+				}),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &e.connC, icPlay, "Подключиться", 1) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &e.connC, icPlay, "Подключиться", 1)
+				}),
 			)
 		}),
 	)
@@ -287,7 +294,9 @@ func (q *quickConnect) body(gtx layout.Context, a *App) layout.Dimensions {
 				layout.Flexed(1, layout.Spacer{}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &q.canc, nil, "Отмена", 0) }),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &q.go_, icPlay, "Подключиться", 1) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &q.go_, icPlay, "Подключиться", 1)
+				}),
 			)
 		}),
 	)

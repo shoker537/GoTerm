@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -81,18 +82,18 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 		name = "друг"
 	}
 	sections := []layout.Widget{
-		label(a.th, 26, "С возвращением, "+name+"!", colText, font.Medium).Layout,
-		layout.Spacer{Height: 24}.Layout,
+		label(a.th, 23, "С возвращением, "+name+"!", colText, font.Medium).Layout,
+		layout.Spacer{Height: 16}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.statCard(gtx, icServer, "Хосты", itoa(len(a.st.Hosts)), itoa(len(a.st.Groups()))+" групп")
 				}),
-				layout.Rigid(layout.Spacer{Width: 16}.Layout),
+				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.statCard(gtx, icComputer, "Активные сессии", itoa(online), "всего вкладок: "+itoa(len(a.tabs)))
 				}),
-				layout.Rigid(layout.Spacer{Width: 16}.Layout),
+				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.statCard(gtx, icHistory, "Последнее подключение", last, func() string {
 						if len(recent) > 0 {
@@ -103,7 +104,7 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 				}),
 			)
 		},
-		layout.Spacer{Height: 16}.Layout,
+		layout.Spacer{Height: 12}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			return a.section(gtx, "Быстрые действия", func(gtx layout.Context) layout.Dimensions {
 				var ch []layout.FlexChild
@@ -113,13 +114,13 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 						ch = append(ch, layout.Rigid(layout.Spacer{Width: 12}.Layout))
 					}
 					ch = append(ch, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return a.tile(gtx, &p.actions[i], ac.ic, colText, ac.t, ac.d)
+						return a.tile(gtx, &p.actions[i], ac.ic, colBlue, ac.t, ac.d)
 					}))
 				}
 				return layout.Flex{}.Layout(gtx, ch...)
 			})
 		},
-		layout.Spacer{Height: 16}.Layout,
+		layout.Spacer{Height: 12}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			return a.section(gtx, "Недавние хосты", func(gtx layout.Context) layout.Dimensions {
 				if len(recent) == 0 {
@@ -130,19 +131,19 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 		},
 	}
 	return p.list.Layout(gtx, len(sections), func(gtx layout.Context, i int) layout.Dimensions {
-		return layout.Inset{Left: 32, Right: 32, Top: topPad(i), Bottom: bottomPad(i, len(sections))}.Layout(gtx, sections[i])
+		return layout.Inset{Left: 12, Right: 12, Top: topPad(i), Bottom: bottomPad(i, len(sections))}.Layout(gtx, sections[i])
 	})
 }
 
 func topPad(i int) unit.Dp {
 	if i == 0 {
-		return 32
+		return 0
 	}
 	return 0
 }
 func bottomPad(i, n int) unit.Dp {
 	if i == n-1 {
-		return 32
+		return 12
 	}
 	return 0
 }
@@ -183,10 +184,10 @@ func (a *App) hostGrid(gtx layout.Context, p *homePage, hosts []*store.Host) lay
 func (a *App) section(gtx layout.Context, title string, w layout.Widget) layout.Dimensions {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return card(gtx, colCard, 14, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(20).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(label(a.th, 15, title, colText, font.Medium).Layout),
-				layout.Rigid(layout.Spacer{Height: 16}.Layout),
+				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 				layout.Rigid(w),
 			)
 		})
@@ -196,7 +197,7 @@ func (a *App) section(gtx layout.Context, title string, w layout.Widget) layout.
 func (a *App) statCard(gtx layout.Context, ic iconT, title, value, sub string) layout.Dimensions {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return card(gtx, colCard, 14, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(20).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return hrow(gtx,
@@ -205,7 +206,7 @@ func (a *App) statCard(gtx layout.Context, ic iconT, title, value, sub string) l
 						layout.Rigid(label(a.th, 13, title, colMuted, font.Normal).Layout),
 					)
 				}),
-				layout.Rigid(layout.Spacer{Height: 16}.Layout),
+				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 				layout.Rigid(label(a.th, 26, value, colText, font.SemiBold).Layout),
 				layout.Rigid(layout.Spacer{Height: 4}.Layout),
 				layout.Rigid(label(a.th, 12, sub, colDim, font.Normal).Layout),
@@ -218,10 +219,20 @@ func (a *App) tile(gtx layout.Context, clk *widget.Clickable, ic iconT, ic_col c
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		h := a.hov(clk).to(gtx, b2f(clk.Hovered()), 16)
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		p := h * h * (3 - 2*h)
+		// Keep the full hover motion inside the fixed clickable bounds.
+		room := min(gtx.Dp(2), gtx.Constraints.Max.Y)
+		gtx.Constraints.Max.Y -= room
+		gtx.Constraints.Min.Y = max(0, gtx.Constraints.Min.Y-room)
 		m := op.Record(gtx.Ops)
-		dims := layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon(gtx, ic, 20, mix(colMuted, ic_col, h)) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					size := gtx.Dp(30)
+					fillRR(gtx.Ops, image.Rect(0, 0, size, size), gtx.Dp(10), alpha(colWindow, .55+.15*p))
+					gtx.Constraints = layout.Exact(image.Pt(size, size))
+					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return icon(gtx, ic, 19, mix(colText, ic_col, p)) })
+				}),
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 				layout.Rigid(label(a.th, 14, title, colText, font.Medium).Layout),
 				layout.Rigid(layout.Spacer{Height: 3}.Layout),
@@ -229,14 +240,14 @@ func (a *App) tile(gtx layout.Context, clk *widget.Clickable, ic iconT, ic_col c
 			)
 		})
 		call := m.Stop()
-		lift := 0
-		r := image.Rectangle{Max: dims.Size}.Sub(image.Pt(0, lift))
-		fillRR(gtx.Ops, r, gtx.Dp(10), mix(rgb(0x161618), colCardHi, h))
-		strokeRR(gtx.Ops, r, gtx.Dp(10), float32(gtx.Dp(1)), mix(colBorder, rgb(0x3A3A40), h))
+		offset := f32.Pt(0, float32(room)*(1-p))
+		st := op.Affine(f32.Affine2D{}.Offset(offset)).Push(gtx.Ops)
+		r := image.Rectangle{Max: dims.Size}
+		fillRR(gtx.Ops, r, gtx.Dp(10), mix(rgb(0x35393B), colBlue, .10*p))
 		pointer.CursorPointer.Add(gtx.Ops)
-		st := op.Offset(image.Pt(0, -lift)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		st.Pop()
+		dims.Size.Y += room
 		return dims
 	})
 }
