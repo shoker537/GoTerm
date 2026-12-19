@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"GoTerm/internal/ai"
 	"GoTerm/internal/term"
@@ -28,6 +29,7 @@ type termTools struct {
 	p      *aiPanel
 	c      *chat
 	t      *Tab
+	gen    int
 	target string
 	cur    *chatMsg // reply currently receiving text (UI thread only)
 }
@@ -37,13 +39,13 @@ func newTermTools(p *aiPanel, c *chat, t *Tab) *termTools {
 	lc := strings.ToLower(t.LocalCmd)
 	switch {
 	case t.Host != nil:
-		target = "SSH " + t.Host.Address() + " (remote shell, usually Linux/Unix)"
+		target = "SSH " + t.Host.Address() + " — «" + t.Title + "»"
 	case strings.Contains(lc, "wsl"):
 		target = "local WSL Linux shell «" + t.Title + "»"
 	case strings.Contains(lc, "cmd.exe"):
 		target = "local Windows cmd.exe «" + t.Title + "»"
 	}
-	return &termTools{p: p, c: c, t: t, target: target}
+	return &termTools{p: p, c: c, t: t, gen: t.gen, target: target}
 }
 
 func (tt *termTools) Target() string { return tt.target }
@@ -73,9 +75,10 @@ func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (strin
 	a := tt.p.a
 	card := &chatMsg{role: "cmd", cmd: strings.TrimSpace(cmd), target: tt.target, approve: make(chan int, 1)}
 	tt.onUI(func() {
+		card.sessionID, card.generation = tt.t.ID, tt.gen
 		tt.cur.streaming = false
 		tt.c.msgs = append(tt.c.msgs, card)
-		if tt.c.autoRun {
+		if tt.c.autoRun && tt.c.autoTabID == tt.t.ID && tt.c.autoGen == tt.gen {
 			card.cmdState = cmdRunning
 			card.approve <- 1
 		}
@@ -96,7 +99,7 @@ func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (strin
 	alive := false
 	tt.onUI(func() {
 		for _, x := range a.tabs {
-			if x == tt.t && x.state == tabOnline {
+			if x == tt.t && x.gen == tt.gen && x.state == tabOnline {
 				alive = true
 			}
 		}
@@ -119,7 +122,15 @@ func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (strin
 	}
 
 	sent := time.Now()
-	tt.onUI(func() { tt.t.send([]byte(card.cmd + "\r")) })
+	tt.onUI(func() {
+		alive = ctx.Err() == nil && tt.t.gen == tt.gen && tt.t.state == tabOnline
+		if alive {
+			tt.t.send([]byte(card.cmd + "\r"))
+		}
+	})
+	if !alive {
+		return fail("the terminal session changed or the request was cancelled")
+	}
 
 	deadline := sent.Add(time.Duration(timeoutSec) * time.Second)
 	var note string
@@ -222,7 +233,7 @@ func (p *aiPanel) history(c *chat) []ai.Msg {
 		case "cmd":
 			switch x.cmdState {
 			case cmdDone:
-				h = append(h, ai.Msg{Role: "assistant", Text: "[I ran in the terminal: " + x.cmd + "]\n```\n" + tailText(x.output, 3000) + "\n```"})
+				h = append(h, ai.Msg{Role: "assistant", Text: "[I ran in " + x.target + ": " + x.cmd + "]\n```\n" + tailText(x.output, 3000) + "\n```"})
 			case cmdDenied:
 				h = append(h, ai.Msg{Role: "assistant", Text: "[The user declined the command: " + x.cmd + "]"})
 			}
@@ -232,6 +243,10 @@ func (p *aiPanel) history(c *chat) []ai.Msg {
 }
 
 func (p *aiPanel) submit(c *chat, text string) {
+	if p.cur == aiGPT && p.a.set.plan.pending {
+		p.a.toast("Дождитесь завершения входа в ChatGPT")
+		return
+	}
 	text = strings.TrimSpace(text)
 	if text == "" || c.busy {
 		return
@@ -245,19 +260,6 @@ func (p *aiPanel) submit(c *chat, text string) {
 	}
 	c.msgs = append(c.msgs, m)
 	c.input.SetText("")
-	if p.cur == aiClawd {
-		p.cw.send(m.apiText)
-		return
-	}
-	var s ai.Streamer
-	st := p.a.st.Settings.AI
-	if p.cur == aiClaude {
-		s = &ai.Claude{URL: st.ClaudeURL, Key: string(st.ClaudeKey), Model: st.ClaudeModel}
-	} else {
-		s = &ai.OpenAI{URL: st.OpenAIURL, Key: string(st.OpenAIKey), Model: st.OpenAIModel}
-	}
-	hist := p.history(c)
-
 	// Only the session that is on screen right now is given to the assistant.
 	var tools ai.Tools
 	var tt *termTools
@@ -265,6 +267,21 @@ func (p *aiPanel) submit(c *chat, text string) {
 		tt = newTermTools(p, c, t)
 		tools = tt
 	}
+	if p.cur == aiClawd {
+		p.cw.send(ai.ClawdMessage(tools, m.apiText))
+		return
+	}
+	var s ai.Streamer
+	st := p.a.st.Settings.AI
+	if p.cur == aiClaude {
+		s = &ai.Claude{URL: st.ClaudeURL, Key: string(st.ClaudeKey), Model: st.ClaudeModel}
+	} else if st.UsePlan {
+		s = p.planChat()
+	} else {
+		s = &ai.OpenAI{URL: st.OpenAIURL, Key: string(st.OpenAIKey), Model: st.OpenAIModel}
+	}
+	hist := p.history(c)
+
 	reply := &chatMsg{role: "assistant", streaming: true}
 	c.msgs = append(c.msgs, reply)
 	if tt != nil {
@@ -328,6 +345,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	}
 	for m.alwaysC.Clicked(gtx) {
 		c.autoRun = true
+		c.autoTabID, c.autoGen = m.sessionID, m.generation
 		p.decide(m, 1)
 	}
 	for m.denyC.Clicked(gtx) {
@@ -346,7 +364,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	}
 	mono := func(size float32, s string, col colorNRGBA) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
-			l := label(a.th, unitSp(size), s, col, font.Normal)
+			l := label(a.th, unit.Sp(size), s, col, font.Normal)
 			l.Font.Typeface = "Consolas"
 			l.MaxLines = 0
 			return l.Layout(gtx)
@@ -375,15 +393,19 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 						layout.Rigid(layout.Spacer{Height: 10}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return hrow(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &m.runC, icPlay, "Выполнить", 1) }),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.button(gtx, &m.runC, icPlay, "Выполнить", 1)
+								}),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &m.alwaysC, nil, "Всегда", 0) }),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &m.denyC, nil, "Отклонить", 2) }),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.button(gtx, &m.denyC, nil, "Отклонить", 2)
+								}),
 							)
 						}),
 						layout.Rigid(layout.Spacer{Height: 6}.Layout),
-						layout.Rigid(label(a.th, 11, "«Всегда» — выполнять без вопросов до конца этого чата", colDim, font.Normal).Layout),
+						layout.Rigid(label(a.th, 11, "«Всегда» — выполнять без вопросов в этой сессии до конца чата", colDim, font.Normal).Layout),
 					)
 				case cmdRunning:
 					ch = append(ch,

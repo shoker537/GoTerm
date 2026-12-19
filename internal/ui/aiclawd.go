@@ -27,6 +27,7 @@ type askCard struct {
 }
 
 type clawdState struct {
+	picker  enginePicker
 	p       *aiPanel
 	c       *ai.Clawd
 	online  bool
@@ -74,6 +75,9 @@ func (s *clawdState) statusText() string {
 	case !s.authed():
 		return "нужен вход"
 	case s.online:
+		if s.picker.model != "" {
+			return s.picker.model
+		}
 		return "онлайн"
 	}
 	return s.status
@@ -90,6 +94,11 @@ func (s *clawdState) ensure() {
 	s.c.OnStatus = func(v string) {
 		a.post(func() {
 			s.online = v == "online"
+			if !s.online {
+				s.picker.engine = ""
+				s.picker.model = ""
+				s.picker.requested = ""
+			}
 			switch {
 			case v == "connecting":
 				s.status = "подключение…"
@@ -138,6 +147,8 @@ func (s *clawdState) finish() {
 func (s *clawdState) onEvent(e ai.ClawdEvent) {
 	c := s.chat()
 	switch e.T {
+	case "me", "prefs", "usage":
+		s.readModel(e)
 	case "history":
 		var items []ai.ClawdHistoryItem
 		json.Unmarshal(e.Items, &items)
@@ -196,6 +207,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 			}
 		}
 	case "error":
+		s.picker.requested = ""
 		c.msgs = append(c.msgs, &chatMsg{role: "error", text: e.Text})
 	}
 }
@@ -226,7 +238,7 @@ func (s *clawdState) reset() {
 
 // ---- aiPanel helpers used by settings ----
 
-func (p *aiPanel) clawdAuthed() bool      { return p.cw.authed() }
+func (p *aiPanel) clawdAuthed() bool       { return p.cw.authed() }
 func (p *aiPanel) clawdStatusText() string { return p.cw.statusText() }
 func (p *aiPanel) clawdWho() string {
 	if u := p.a.st.Settings.AI.ClawdUser; u != "" {
@@ -285,7 +297,9 @@ func (s *clawdState) poll(ctx context.Context, l *ai.ClawdLogin) {
 			a.post(func() { s.loginState = "code"; a.w.Invalidate() })
 			return
 		case "denied":
-			a.post(func() { s.loginState, s.loginErr = "", "Этот Telegram-аккаунт не в белом списке бота" })
+			a.post(func() {
+				s.loginState, s.loginErr = "", "Этот Telegram-аккаунт не в белом списке бота"
+			})
 			return
 		case "expired":
 			a.post(func() { s.loginState, s.loginErr = "", "Ссылка устарела, начните заново" })
@@ -378,12 +392,18 @@ func (s *clawdState) layoutLogin(gtx layout.Context) layout.Dimensions {
 			ch = append(ch, txt("Откройте бота в Telegram и нажмите «Старт». Жду подтверждения…", colMuted),
 				layout.Rigid(typingDots),
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &s.linkBtn, nil, "Открыть бота ещё раз", 0) }))
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &s.linkBtn, nil, "Открыть бота ещё раз", 0)
+				}))
 		case "code", "checking":
 			ch = append(ch, txt("Код отправлен в бота — введите его:", colMuted),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.field(gtx, &s.code, "Код из Telegram", icLock) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.field(gtx, &s.code, "Код из Telegram", icLock)
+				}),
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &s.codeBtn, icCheck, "Подтвердить", 1) }))
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.button(gtx, &s.codeBtn, icCheck, "Подтвердить", 1)
+				}))
 		}
 		if s.loginErr != "" {
 			ch = append(ch, layout.Rigid(layout.Spacer{Height: 12}.Layout), txt(s.loginErr, rgb(0xF5A3A3)))
@@ -461,7 +481,9 @@ func (s *clawdState) layoutAsk(gtx layout.Context, c *askCard) layout.Dimensions
 					return layout.Flex{}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &c.send, nil, "Ответить", 1) }),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &c.skip, nil, "Пропустить", 0) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.button(gtx, &c.skip, nil, "Пропустить", 0)
+						}),
 					)
 				}))
 			}

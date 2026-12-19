@@ -26,19 +26,28 @@ const (
 var aiNames = []string{"Claude", "ChatGPT", "Clawd"}
 
 type chatMsg struct {
-	role      string // user | assistant | error | ask
-	text      string
-	apiText   string
-	ctxLines  int
-	streaming bool
-	steps     []string
-	plan      []ai.ClawdPlanItem
-	ask       *askCard
-	segs      []*segment
-	parsedLen int
+	sessionID            int
+	generation           int
+	cmd, target, output  string
+	approve              chan int
+	cmdState             int
+	runC, alwaysC, denyC widget.Clickable
+	role                 string // user | assistant | error | ask
+	text                 string
+	apiText              string
+	ctxLines             int
+	streaming            bool
+	steps                []string
+	plan                 []ai.ClawdPlanItem
+	ask                  *askCard
+	segs                 []*segment
+	parsedLen            int
 }
 
 type chat struct {
+	autoRun   bool
+	autoTabID int
+	autoGen   int
 	msgs      []*chatMsg
 	busy      bool
 	cancel    context.CancelFunc
@@ -51,17 +60,18 @@ type chat struct {
 }
 
 type aiPanel struct {
-	a       *App
-	cur     int
-	open    bool
-	width   anim
-	sl      slide
-	chats   [3]*chat
-	rail    [3]widget.Clickable
-	railSet widget.Clickable
-	collap  widget.Clickable
-	newChat widget.Clickable
-	cw      clawdState
+	otherGPT *chat
+	a        *App
+	cur      int
+	open     bool
+	width    anim
+	sl       slide
+	chats    [3]*chat
+	rail     [3]widget.Clickable
+	railSet  widget.Clickable
+	collap   widget.Clickable
+	newChat  widget.Clickable
+	cw       clawdState
 }
 
 func newAIPanel(a *App) *aiPanel {
@@ -92,7 +102,7 @@ func (p *aiPanel) toggle(i int) {
 
 func (p *aiPanel) terminalContext() (string, int) {
 	t := p.a.active
-	if t == nil {
+	if t == nil || p.a.page != pageTerminal {
 		return "", 0
 	}
 	t.T.Lock()
@@ -122,61 +132,6 @@ func (p *aiPanel) explainOutput(t *Tab) {
 	p.submit(c, "Объясни, что происходит в терминале, и подскажи, что делать дальше.")
 }
 
-func (p *aiPanel) submit(c *chat, text string) {
-	text = strings.TrimSpace(text)
-	if text == "" || c.busy {
-		return
-	}
-	m := &chatMsg{role: "user", text: text, apiText: text}
-	if c.attachCtx {
-		if ctxText, n := p.terminalContext(); ctxText != "" {
-			m.apiText = text + "\n\nВывод терминала (последние строки):\n```\n" + ctxText + "\n```"
-			m.ctxLines = n
-		}
-	}
-	c.msgs = append(c.msgs, m)
-	c.input.SetText("")
-	if p.cur == aiClawd {
-		p.cw.send(m.apiText)
-		return
-	}
-	var s ai.Streamer
-	st := p.a.st.Settings.AI
-	if p.cur == aiClaude {
-		s = &ai.Claude{URL: st.ClaudeURL, Key: string(st.ClaudeKey), Model: st.ClaudeModel}
-	} else {
-		s = &ai.OpenAI{URL: st.OpenAIURL, Key: string(st.OpenAIKey), Model: st.OpenAIModel}
-	}
-	var hist []ai.Msg
-	for _, x := range c.msgs {
-		switch x.role {
-		case "user":
-			hist = append(hist, ai.Msg{Role: "user", Text: x.apiText})
-		case "assistant":
-			hist = append(hist, ai.Msg{Role: "assistant", Text: x.text})
-		}
-	}
-	reply := &chatMsg{role: "assistant", streaming: true}
-	c.msgs = append(c.msgs, reply)
-	c.busy = true
-	ctx, cancel := context.WithCancel(context.Background())
-	c.cancel = cancel
-	a := p.a
-	go func() {
-		err := s.Stream(ctx, hist, func(d string) { a.post(func() { reply.text += d }) })
-		a.post(func() {
-			reply.streaming = false
-			c.busy = false
-			if err != nil && ctx.Err() == nil {
-				if reply.text == "" {
-					reply.role = "error"
-				}
-				reply.text += "\n" + err.Error()
-			}
-		})
-	}()
-}
-
 func (p *aiPanel) stop(c *chat) {
 	if p.cur == aiClawd {
 		p.cw.stop()
@@ -198,13 +153,13 @@ func (p *aiPanel) layoutRail(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	for p.railSet.Clicked(gtx) {
-		a.page = pageSettings
+		a.set.selectPage(p.cur + 1)
+		a.openSettings()
 	}
 	w := gtx.Dp(56)
 	sz := image.Pt(w, gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(sz)
 	fillRect(gtx.Ops, image.Rectangle{Max: sz}, colSidebar)
-	fillRect(gtx.Ops, image.Rect(0, 0, gtx.Dp(1), sz.Y), colBorder)
 	y := gtx.Dp(12)
 	for i := range p.rail {
 		st := op.Offset(image.Pt(gtx.Dp(8), y)).Push(gtx.Ops)
@@ -219,9 +174,8 @@ func (p *aiPanel) layoutRail(gtx layout.Context) layout.Dimensions {
 }
 
 func (p *aiPanel) railBtn(gtx layout.Context, i int) {
-	cols := []colorNRGBA{colClaude, colGPT, colOrange}
 	active := p.open && p.cur == i
-	p.railButton(gtx, &p.rail[i], active, cols[i], aiNames[i], func(gtx layout.Context, c colorNRGBA) {
+	p.railButton(gtx, &p.rail[i], active, colBlue, aiNames[i], func(gtx layout.Context, c colorNRGBA) {
 		switch i {
 		case aiClaude:
 			drawClaude(gtx, 22, c)
@@ -244,13 +198,12 @@ func (p *aiPanel) railButton(gtx layout.Context, clk *widget.Clickable, active b
 		h := a.hov(clk).to(gtx, b2f(clk.Hovered()), 18)
 		act := a.hov(hk{clk}).to(gtx, b2f(active), 14)
 		r := image.Rect(0, 0, s, s)
-		fillRR(gtx.Ops, r, gtx.Dp(10), alpha(colCard, max(h, act)))
+		fillRR(gtx.Ops, r, gtx.Dp(10), mix(alpha(colCard, h), colSelected, act))
 		if act > 0.01 {
-			strokeRR(gtx.Ops, r, gtx.Dp(10), float32(gtx.Dp(1)), alpha(colBorder, act))
 			fillRR(gtx.Ops, image.Rect(-gtx.Dp(8), gtx.Dp(10), -gtx.Dp(5), s-gtx.Dp(10)), gtx.Dp(2), alpha(col, act))
 		}
 		pointer.CursorPointer.Add(gtx.Ops)
-		c := mix(mix(colMuted, col, 0.55), col, max(h, act))
+		c := mix(colMuted, col, max(h, act))
 		st := op.Offset(image.Pt(gtx.Dp(9), gtx.Dp(9))).Push(gtx.Ops)
 		draw(gtx, c)
 		st.Pop()
@@ -261,7 +214,7 @@ func (p *aiPanel) railButton(gtx layout.Context, clk *widget.Clickable, active b
 			d := layout.Inset{Top: 6, Bottom: 6, Left: 10, Right: 10}.Layout(g2, label(a.th, 12, tip, alpha(colText, h), font.Medium).Layout)
 			call := m.Stop()
 			st := op.Offset(image.Pt(-d.Size.X-gtx.Dp(14)+int((1-h)*6), (s-d.Size.Y)/2)).Push(gtx.Ops)
-			fillRR(gtx.Ops, image.Rectangle{Max: d.Size}, gtx.Dp(6), alpha(rgb(0x26262A), h))
+			fillRR(gtx.Ops, image.Rectangle{Max: d.Size}, gtx.Dp(6), alpha(colMain, h))
 			call.Add(gtx.Ops)
 			st.Pop()
 		}
@@ -286,14 +239,14 @@ func (p *aiPanel) layoutPanel(gtx layout.Context) layout.Dimensions {
 	for p.newChat.Clicked(gtx) {
 		p.stop(c)
 		c.msgs = nil
+		c.autoRun = false
 		if p.cur == aiClawd {
 			p.cw.reset()
 		}
 	}
 	sz := image.Pt(w, gtx.Constraints.Max.Y)
 	defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
-	fillRect(gtx.Ops, image.Rectangle{Max: sz}, rgb(0x111113))
-	fillRect(gtx.Ops, image.Rect(0, 0, gtx.Dp(1), sz.Y), colBorder)
+	fillRect(gtx.Ops, image.Rectangle{Max: sz}, colSidebar)
 	gtx.Constraints = layout.Exact(image.Pt(full, sz.Y))
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -304,11 +257,11 @@ func (p *aiPanel) layoutPanel(gtx layout.Context) layout.Dimensions {
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						switch p.cur {
 						case aiClaude:
-							return drawClaude(gtx, 20, colClaude)
+							return drawClaude(gtx, 20, colBlue)
 						case aiGPT:
-							return drawGPT(gtx, 20, colGPT)
+							return drawGPT(gtx, 20, colBlue)
 						}
-						return crabIcon(gtx, 20, colOrange)
+						return crabIcon(gtx, 20, colBlue)
 					}),
 					layout.Rigid(layout.Spacer{Width: 10}.Layout),
 					layout.Rigid(label(a.th, 16, aiNames[p.cur], colText, font.SemiBold).Layout),
@@ -323,6 +276,12 @@ func (p *aiPanel) layoutPanel(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(divider),
+		layout.Rigid(func(g layout.Context) layout.Dimensions {
+			if p.cur == aiClawd && p.cw.authed() {
+				return p.cw.layoutPicker(g)
+			}
+			return layout.Dimensions{}
+		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			if p.cur == aiClawd && !p.cw.authed() {
 				return p.cw.layoutLogin(gtx)
@@ -343,6 +302,9 @@ func (p *aiPanel) subtitle() string {
 	case aiClaude:
 		return st.ClaudeModel
 	case aiGPT:
+		if st.UsePlan {
+			return "Тариф · " + st.PlanModel
+		}
 		return st.OpenAIModel
 	}
 	return p.cw.statusText()
@@ -353,6 +315,9 @@ func (p *aiPanel) keyMissing() bool {
 	if p.cur == aiClaude {
 		return st.ClaudeKey == ""
 	}
+	if st.UsePlan {
+		return false
+	}
 	return st.OpenAIKey == ""
 }
 
@@ -361,7 +326,8 @@ var noKeyBtn widget.Clickable
 func (p *aiPanel) layoutNoKey(gtx layout.Context) layout.Dimensions {
 	a := p.a
 	for noKeyBtn.Clicked(gtx) {
-		a.page = pageSettings
+		a.set.selectPage(p.cur + 1)
+		a.openSettings()
 	}
 	return layout.UniformInset(24).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -373,7 +339,9 @@ func (p *aiPanel) layoutNoKey(gtx layout.Context) layout.Dimensions {
 				return l.Layout(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Height: 16}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &noKeyBtn, icSettings, "Открыть настройки", 1) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.button(gtx, &noKeyBtn, icSettings, "Открыть настройки", 1)
+			}),
 		)
 	})
 }
@@ -404,7 +372,7 @@ func (p *aiPanel) layoutInput(gtx layout.Context, c *chat) layout.Dimensions {
 		c.attachCtx = !c.attachCtx
 	}
 	return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return card(gtx, rgb(0x18181B), 12, func(gtx layout.Context) layout.Dimensions {
+		return card(gtx, colCard, 12, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -440,7 +408,7 @@ func (p *aiPanel) chip(gtx layout.Context, c *chat) layout.Dimensions {
 		m := op.Record(gtx.Ops)
 		col := mix(colMuted, colText, h)
 		if on {
-			col = rgb(0x8AB4FF)
+			col = colBlue
 		}
 		d := layout.Inset{Top: 5, Bottom: 5, Left: 8, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return hrow(gtx,

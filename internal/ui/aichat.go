@@ -104,20 +104,20 @@ func (p *aiPanel) layoutMessages(gtx layout.Context, c *chat) layout.Dimensions 
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					switch p.cur {
 					case aiClaude:
-						return drawClaude(gtx, 44, colClaude)
+						return drawClaude(gtx, 44, colBlue)
 					case aiGPT:
-						return drawGPT(gtx, 44, colGPT)
+						return drawGPT(gtx, 44, colBlue)
 					}
 					now := float32(gtx.Now.UnixMilli()%100000) / 1000
 					gtx.Execute(op.InvalidateCmd{})
 					s := float32(gtx.Dp(4))
-					drawCrab(gtx.Ops, 0, -float32(math.Abs(math.Sin(float64(now)*4)))*s, s, int(now*3)%2, colOrange)
+					drawCrab(gtx.Ops, 0, -float32(math.Abs(math.Sin(float64(now)*4)))*s, s, int(now*3)%2, colBlue)
 					return layout.Dimensions{Size: image.Pt(int(13*s), int(9*s))}
 				}),
 				layout.Rigid(layout.Spacer{Height: 16}.Layout),
 				layout.Rigid(label(a.th, 15, "Чем помочь?", colText, font.Medium).Layout),
 				layout.Rigid(layout.Spacer{Height: 6}.Layout),
-				layout.Rigid(label(a.th, 12, "Включите «Вывод терминала», чтобы ИИ видел контекст", colDim, font.Normal).Layout),
+				layout.Rigid(label(a.th, 12, "«Вывод терминала» прикрепляет последние строки консоли", colDim, font.Normal).Layout),
 			)
 		})
 	}
@@ -131,6 +131,8 @@ func (p *aiPanel) layoutMessages(gtx layout.Context, c *chat) layout.Dimensions 
 func (p *aiPanel) layoutMsg(gtx layout.Context, c *chat, m *chatMsg) layout.Dimensions {
 	a := p.a
 	switch m.role {
+	case "cmd":
+		return p.layoutCmd(gtx, c, m)
 	case "user":
 		return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = gtx.Constraints.Max.X * 85 / 100
@@ -146,7 +148,7 @@ func (p *aiPanel) layoutMsg(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 						if m.ctxLines == 0 {
 							return layout.Dimensions{}
 						}
-						return layout.Inset{Top: 6}.Layout(gtx, label(a.th, 11, "+ вывод терминала, строк: "+itoa(m.ctxLines), rgb(0x8AB4FF), font.Normal).Layout)
+						return layout.Inset{Top: 6}.Layout(gtx, label(a.th, 11, "+ вывод терминала, строк: "+itoa(m.ctxLines), colBlue, font.Normal).Layout)
 					}),
 				)
 			})
