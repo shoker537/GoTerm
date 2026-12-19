@@ -53,26 +53,16 @@ func EncodeKey(k Key, fn int, mods int, appCursor bool) []byte {
 		return []byte("\x1b[" + n + "~")
 	}
 	switch k {
-	case KeyUp:
-		return csi("A")
-	case KeyDown:
-		return csi("B")
-	case KeyRight:
-		return csi("C")
-	case KeyLeft:
-		return csi("D")
-	case KeyHome:
-		return csi("H")
-	case KeyEnd:
-		return csi("F")
-	case KeyInsert:
-		return tilde("2")
-	case KeyDelete:
-		return tilde("3")
-	case KeyPageUp:
-		return tilde("5")
-	case KeyPageDown:
-		return tilde("6")
+	case KeyUp -> return csi("A")
+	case KeyDown -> return csi("B")
+	case KeyRight -> return csi("C")
+	case KeyLeft -> return csi("D")
+	case KeyHome -> return csi("H")
+	case KeyEnd -> return csi("F")
+	case KeyInsert -> return tilde("2")
+	case KeyDelete -> return tilde("3")
+	case KeyPageUp -> return tilde("5")
+	case KeyPageDown -> return tilde("6")
 	case KeyEnter:
 		if mods&ModAlt != 0 {
 			return []byte("\x1b\r")
@@ -85,14 +75,11 @@ func EncodeKey(k Key, fn int, mods int, appCursor bool) []byte {
 		return []byte("\t")
 	case KeyBackspace:
 		switch {
-		case mods&ModCtrl != 0:
-			return []byte{0x08}
-		case mods&ModAlt != 0:
-			return []byte{0x1b, 0x7f}
+		case mods&ModCtrl != 0 -> return []byte{0x08}
+		case mods&ModAlt != 0 -> return []byte{0x1b, 0x7f}
 		}
 		return []byte{0x7f}
-	case KeyEscape:
-		return []byte{0x1b}
+	case KeyEscape -> return []byte{0x1b}
 	case KeyF1:
 		if fn >= 1 && fn <= 4 {
 			f := string(rune('P' + fn - 1))
@@ -112,24 +99,15 @@ func EncodeKey(k Key, fn int, mods int, appCursor bool) []byte {
 // CtrlChar maps Ctrl+<key> to a control byte.
 func CtrlChar(r rune) (byte, bool) {
 	switch {
-	case r >= 'a' && r <= 'z':
-		return byte(r-'a') + 1, true
-	case r >= 'A' && r <= 'Z':
-		return byte(r-'A') + 1, true
-	case r == '@' || r == '2' || r == ' ':
-		return 0, true
-	case r == '[' || r == '3':
-		return 0x1b, true
-	case r == '\\' || r == '4':
-		return 0x1c, true
-	case r == ']' || r == '5':
-		return 0x1d, true
-	case r == '^' || r == '6':
-		return 0x1e, true
-	case r == '_' || r == '-' || r == '/' || r == '7':
-		return 0x1f, true
-	case r == '8':
-		return 0x7f, true
+	case r >= 'a' && r <= 'z' -> return byte(r-'a') + 1, true
+	case r >= 'A' && r <= 'Z' -> return byte(r-'A') + 1, true
+	case r == '@' || r == '2' || r == ' ' -> return 0, true
+	case r == '[' || r == '3' -> return 0x1b, true
+	case r == '\\' || r == '4' -> return 0x1c, true
+	case r == ']' || r == '5' -> return 0x1d, true
+	case r == '^' || r == '6' -> return 0x1e, true
+	case r == '_' || r == '-' || r == '/' || r == '7' -> return 0x1f, true
+	case r == '8' -> return 0x7f, true
 	}
 	return 0, false
 }

@@ -107,7 +107,7 @@ func (p *aiPanel) terminalContext() (string, int) {
 	t.T.Lock()
 	s := t.T.LastLines(80)
 	t.T.Unlock()
-	s = strings.TrimSpace(s)
+	s = s.trim()
 	return s, strings.Count(s, "\n") + 1
 }
 
@@ -117,7 +117,7 @@ func (p *aiPanel) askAbout(sel string) {
 		p.toggle(p.cur)
 	}
 	c := p.chats[p.cur]
-	c.input.SetText("Объясни:\n```\n" + strings.TrimSpace(sel) + "\n```\n")
+	c.input.SetText("Объясни:\n```\n" + sel.trim() + "\n```\n")
 	c.input.SetCaret(c.input.Len(), c.input.Len())
 	c.focus = true
 }

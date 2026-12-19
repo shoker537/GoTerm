@@ -102,11 +102,11 @@ func lineText(l *Line) (string, []int) {
 			r = ' '
 		}
 		sb.WriteRune(r)
-		cols = append(cols, x)
+		cols.add(x)
 		if s, ok := l.Comb[x]; ok {
 			for _, cr := range s {
 				sb.WriteRune(cr)
-				cols = append(cols, x)
+				cols.add(x)
 			}
 		}
 	}
@@ -222,7 +222,7 @@ func (t *Terminal) Find(q string) []Match {
 	if q == "" {
 		return nil
 	}
-	q = strings.ToLower(q)
+	q = q.lower()
 	qr := []rune(q)
 	var out []Match
 	for r := t.FirstAbs(); r <= t.LastAbs(); r++ {
@@ -231,7 +231,7 @@ func (t *Terminal) Find(q string) []Match {
 			continue
 		}
 		s, cols := lineText(l)
-		rs := []rune(strings.ToLower(s))
+		rs := []rune(s.lower())
 		if len(rs) != len(cols) {
 			continue
 		}
@@ -245,7 +245,7 @@ func (t *Terminal) Find(q string) []Match {
 			}
 			if ok {
 				end := cols[i+len(qr)-1] + 1
-				out = append(out, Match{Row: r, Col: cols[i], Len: end - cols[i]})
+				out.add(Match{Row: r, Col: cols[i], Len: end - cols[i]})
 				i += len(qr) - 1
 			}
 		}
@@ -286,10 +286,10 @@ func (t *Terminal) URLAt(p Pos) string {
 		end++
 	}
 	w := strings.TrimRight(string(rs[start:end]), ".,;:!?)")
-	if i := strings.Index(w, "http://"); i >= 0 {
+	if i := w.index("http://"); i >= 0 {
 		return w[i:]
 	}
-	if i := strings.Index(w, "https://"); i >= 0 {
+	if i := w.index("https://"); i >= 0 {
 		return w[i:]
 	}
 	return ""

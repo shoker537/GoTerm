@@ -70,7 +70,7 @@ func (a *App) newTab(title string) *Tab {
 		}
 	}
 	t.appear.from(0)
-	a.tabs = append(a.tabs, t)
+	a.tabs.add(t)
 	a.selectTab(t)
 	return t
 }

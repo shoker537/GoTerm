@@ -7,8 +7,6 @@ import (
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/widget"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -83,7 +81,7 @@ func (u *loginControls) auth(a *App, logout bool) {
 					a.ai.swapGPTChat()
 				}
 				st.UsePlan = true
-				if !slices.Contains(session.Models, st.PlanModel) {
+				if !session.Models.contains(st.PlanModel) {
 					st.PlanModel = ""
 					if len(session.Models) > 0 {
 						st.PlanModel = session.Models[0]
@@ -119,7 +117,7 @@ func (u *loginControls) layout(gtx layout.Context, a *App) layout.Dimensions {
 	for i, btn := range []*widget.Clickable{&u.back, &u.next} {
 		for btn.Clicked(gtx) {
 			if n := len(session.Models); n > 0 {
-				idx := slices.Index(session.Models, st.PlanModel)
+				idx := session.Models.index(st.PlanModel)
 				st.PlanModel = session.Models[(idx+n+2*i-1)%n]
 				a.save()
 			}
@@ -145,19 +143,19 @@ func (u *loginControls) layout(gtx layout.Context, a *App) layout.Dimensions {
 	}
 	rows := []layout.FlexChild{layout.Rigid(label(a.th, 14, line, colText, font.SemiBold).Layout)}
 	if u.message != "" {
-		rows = append(rows, layout.Rigid(label(a.th, 13, u.message, colOrange, font.Normal).Layout))
+		rows.add(layout.Rigid(label(a.th, 13, u.message, colOrange, font.Normal).Layout))
 	}
-	rows = append(rows, button(&u.action, login, 1))
+	rows.add(button(&u.action, login, 1))
 	if connected || st.UsePlan {
-		rows = append(rows, button(&u.mode, mode, 0))
+		rows.add(button(&u.mode, mode, 0))
 	}
 	if connected {
 		if st.UsePlan && len(session.Models) > 0 {
-			rows = append(rows, layout.Rigid(func(g layout.Context) layout.Dimensions {
+			rows.add(layout.Rigid(func(g layout.Context) layout.Dimensions {
 				return hrow(g, button(&u.back, "‹", 0), layout.Rigid(label(a.th, 14, st.PlanModel+"  ", colText, font.Normal).Layout), button(&u.next, "›", 0))
 			}))
 		}
-		rows = append(rows, button(&u.disconnect, "Выйти из ChatGPT", 2))
+		rows.add(button(&u.disconnect, "Выйти из ChatGPT", 2))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
@@ -174,9 +172,9 @@ func (s *clawdState) readModel(e ai.ClawdEvent) {
 		return
 	}
 	if info.Engine == "" && info.Model != "" {
-		if strings.HasPrefix(strings.ToLower(info.Model), "claude") {
+		if info.Model.lower().hasPrefix("claude") {
 			info.Engine = "claude"
-		} else if strings.HasPrefix(strings.ToLower(info.Model), "gpt") || strings.Contains(strings.ToLower(info.Model), "codex") {
+		} else if info.Model.lower().hasPrefix("gpt") || info.Model.lower().contains("codex") {
 			info.Engine = "codex"
 		}
 	}
@@ -228,7 +226,7 @@ func (s *clawdState) layoutPicker(gtx layout.Context) layout.Dimensions {
 		} else if u.engine == id {
 			k = 1
 		}
-		row = append(row, layout.Rigid(func(g layout.Context) layout.Dimensions {
+		row.add(layout.Rigid(func(g layout.Context) layout.Dimensions {
 			return layout.Inset{Right: 6}.Layout(g, func(g layout.Context) layout.Dimensions { return a.button(g, b, nil, name, k) })
 		}))
 	}

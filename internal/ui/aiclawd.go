@@ -109,7 +109,7 @@ func (s *clawdState) ensure() {
 				a.st.Settings.AI.ClawdToken = ""
 				s.started = false
 				a.save()
-			case strings.HasPrefix(v, "offline"):
+			case v.hasPrefix("offline"):
 				s.status = "нет связи, переподключаюсь…"
 			}
 		})
@@ -124,7 +124,7 @@ func (s *clawdState) current() *chatMsg {
 	if s.cur == nil {
 		s.cur = &chatMsg{role: "assistant", streaming: true}
 		c := s.chat()
-		c.msgs = append(c.msgs, s.cur)
+		c.msgs.add(s.cur)
 	}
 	return s.cur
 }
@@ -132,7 +132,7 @@ func (s *clawdState) current() *chatMsg {
 func (s *clawdState) finish() {
 	if s.cur != nil {
 		s.cur.streaming = false
-		if strings.TrimSpace(s.cur.text) == "" && len(s.cur.plan) == 0 {
+		if s.cur.text.isBlank() && len(s.cur.plan) == 0 {
 			c := s.chat()
 			for i, m := range c.msgs {
 				if m == s.cur {
@@ -161,7 +161,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 			if it.Who == "me" {
 				role = "user"
 			}
-			c.msgs = append(c.msgs, &chatMsg{role: role, text: it.Text, apiText: it.Text})
+			c.msgs.add(&chatMsg{role: role, text: it.Text, apiText: it.Text})
 		}
 		c.busy = e.Busy
 		s.cur = nil
@@ -178,7 +178,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 		s.current().text = ""
 	case "step":
 		m := s.current()
-		m.steps = append(m.steps, e.Text)
+		m.steps.add(e.Text)
 	case "plan":
 		var items []ai.ClawdPlanItem
 		json.Unmarshal(e.Items, &items)
@@ -199,7 +199,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 			card.other[i].SingleLine = true
 			card.opts[i] = make([]widget.Clickable, len(q.Options))
 		}
-		c.msgs = append(c.msgs, &chatMsg{role: "ask", ask: card})
+		c.msgs.add(&chatMsg{role: "ask", ask: card})
 		if !s.p.open {
 			s.p.toggle(aiClawd)
 		}
@@ -213,7 +213,7 @@ func (s *clawdState) onEvent(e ai.ClawdEvent) {
 		s.cancelTurn()
 		s.finish()
 		s.picker.requested = ""
-		c.msgs = append(c.msgs, &chatMsg{role: "error", text: e.Text})
+		c.msgs.add(&chatMsg{role: "error", text: e.Text})
 	}
 }
 
@@ -222,7 +222,7 @@ func (s *clawdState) send(text string) {
 	if s.c == nil || !s.c.SendText(text) {
 		s.cancelTurn()
 		c := s.chat()
-		c.msgs = append(c.msgs, &chatMsg{role: "error", text: "Нет связи с Clawd — попробуйте чуть позже"})
+		c.msgs.add(&chatMsg{role: "error", text: "Нет связи с Clawd — попробуйте чуть позже"})
 		return
 	}
 	s.chat().busy = true
@@ -320,7 +320,7 @@ func (s *clawdState) poll(ctx context.Context, l *ai.ClawdLogin) {
 
 func (s *clawdState) submitCode() {
 	a := s.p.a
-	code := strings.TrimSpace(s.code.Text())
+	code := s.code.Text().trim()
 	if code == "" || s.login == nil {
 		return
 	}
@@ -389,7 +389,7 @@ func (s *clawdState) layoutLogin(gtx layout.Context) layout.Dimensions {
 		}
 		switch s.loginState {
 		case "", "starting":
-			ch = append(ch, txt("Вход через Telegram: откроется бот, нажмите «Старт» и введите сюда код из чата.", colMuted),
+			ch.add(txt("Вход через Telegram: откроется бот, нажмите «Старт» и введите сюда код из чата.", colMuted),
 				layout.Rigid(layout.Spacer{Height: 8}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					t := "Войти через Telegram"
@@ -399,14 +399,14 @@ func (s *clawdState) layoutLogin(gtx layout.Context) layout.Dimensions {
 					return a.button(gtx, &s.startBtn, nil, t, 1)
 				}))
 		case "wait":
-			ch = append(ch, txt("Откройте бота в Telegram и нажмите «Старт». Жду подтверждения…", colMuted),
+			ch.add(txt("Откройте бота в Telegram и нажмите «Старт». Жду подтверждения…", colMuted),
 				layout.Rigid(typingDots),
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return a.button(gtx, &s.linkBtn, nil, "Открыть бота ещё раз", 0)
 				}))
 		case "code", "checking":
-			ch = append(ch, txt("Код отправлен в бота — введите его:", colMuted),
+			ch.add(txt("Код отправлен в бота — введите его:", colMuted),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return a.field(gtx, &s.code, "Код из Telegram", icLock)
 				}),
@@ -416,7 +416,7 @@ func (s *clawdState) layoutLogin(gtx layout.Context) layout.Dimensions {
 				}))
 		}
 		if s.loginErr != "" {
-			ch = append(ch, layout.Rigid(layout.Spacer{Height: 12}.Layout), txt(s.loginErr, colRed))
+			ch.add(layout.Rigid(layout.Spacer{Height: 12}.Layout), txt(s.loginErr, colRed))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, ch...)
 	})
@@ -457,7 +457,7 @@ func (s *clawdState) layoutAsk(gtx layout.Context, c *askCard) layout.Dimensions
 			var ch []layout.FlexChild
 			for qi, q := range c.qs {
 				qi, q := qi, q
-				ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					l := label(a.th, 14, q.Question, colText, font.Medium)
 					l.MaxLines = 0
 					return layout.Inset{Bottom: 8}.Layout(gtx, l.Layout)
@@ -467,7 +467,7 @@ func (s *clawdState) layoutAsk(gtx layout.Context, c *askCard) layout.Dimensions
 				}
 				for oi, o := range q.Options {
 					oi, o := oi, o
-					ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						k := 0
 						if c.picked[qi][o.Label] {
 							k = 1
@@ -478,16 +478,16 @@ func (s *clawdState) layoutAsk(gtx layout.Context, c *askCard) layout.Dimensions
 						})
 					}))
 				}
-				ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return a.field(gtx, &c.other[qi], "Свой ответ", nil)
 					})
 				}))
 			}
 			if c.done {
-				ch = append(ch, layout.Rigid(label(a.th, 12, c.doneText, colDim, font.Normal).Layout))
+				ch.add(layout.Rigid(label(a.th, 12, c.doneText, colDim, font.Normal).Layout))
 			} else {
-				ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &c.send, nil, "Ответить", 1) }),
 						layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -507,18 +507,18 @@ func (s *clawdState) answer(c *askCard) {
 	var summary []string
 	for qi, q := range c.qs {
 		an := ai.ClawdAnswer{Question: q.Question, Selected: []string{}}
-		if t := strings.TrimSpace(c.other[qi].Text()); t != "" {
+		if t := c.other[qi].Text().trim(); t != "" {
 			an.Text = t
-			summary = append(summary, t)
+			summary.add(t)
 		} else {
 			for _, o := range q.Options {
 				if c.picked[qi][o.Label] {
-					an.Selected = append(an.Selected, o.Label)
+					an.Selected.add(o.Label)
 				}
 			}
-			summary = append(summary, strings.Join(an.Selected, ", "))
+			summary.add(strings.Join(an.Selected, ", "))
 		}
-		ans = append(ans, an)
+		ans.add(an)
 	}
 	if s.c != nil {
 		s.c.Answer(c.id, ans)

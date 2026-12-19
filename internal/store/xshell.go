@@ -24,11 +24,11 @@ func XShellDirs() []string {
 		for _, e := range ents {
 			p := filepath.Join(base, e.Name(), "Xshell", "Sessions")
 			if st, err := os.Stat(p); err == nil && st.IsDir() {
-				out = append(out, p)
+				out.add(p)
 			}
 		}
 		if p := filepath.Join(base, "Xshell", "Sessions"); dirExists(p) {
-			out = append(out, p)
+			out.add(p)
 		}
 	}
 	return out
@@ -44,7 +44,7 @@ func CountXShell() int {
 	n := 0
 	for _, d := range XShellDirs() {
 		filepath.WalkDir(d, func(p string, de os.DirEntry, err error) error {
-			if err == nil && !de.IsDir() && strings.EqualFold(filepath.Ext(p), ".xsh") {
+			if err == nil && !de.IsDir() && filepath.Ext(p).equalsIgnoreCase(".xsh") {
 				n++
 			}
 			return nil
@@ -59,7 +59,7 @@ func ImportXShell(dirs []string) (hosts []*Host, withPass int, err error) {
 	sid := currentSID()
 	for _, d := range dirs {
 		filepath.WalkDir(d, func(p string, de os.DirEntry, e error) error {
-			if e != nil || de.IsDir() || !strings.EqualFold(filepath.Ext(p), ".xsh") {
+			if e != nil || de.IsDir() || !filepath.Ext(p).equalsIgnoreCase(".xsh") {
 				return nil
 			}
 			h := parseXsh(p, user, sid)
@@ -68,18 +68,18 @@ func ImportXShell(dirs []string) (hosts []*Host, withPass int, err error) {
 			}
 			rel, _ := filepath.Rel(d, filepath.Dir(p))
 			if rel != "." {
-				h.Group = strings.ReplaceAll(rel, string(filepath.Separator), " / ")
+				h.Group = rel.replace(string(filepath.Separator), " / ")
 			} else {
 				h.Group = "XShell"
 			}
 			if h.Password != "" {
 				withPass++
 			}
-			hosts = append(hosts, h)
+			hosts.add(h)
 			return nil
 		})
 	}
-	return hosts, withPass, nil
+	return hosts, withPass
 }
 
 func decodeText(b []byte) string {
@@ -97,9 +97,9 @@ func decodeText(b []byte) string {
 func parseIni(s string) map[string]map[string]string {
 	out := map[string]map[string]string{}
 	sec := ""
-	for _, line := range strings.Split(s, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+	for _, line := range s.split("\n") {
+		line = line.trim()
+		if line.hasPrefix("[") && line.hasSuffix("]") {
 			sec = line[1 : len(line)-1]
 			continue
 		}
@@ -125,11 +125,11 @@ func parseXsh(path, user, sid string) *Host {
 	if conn == nil || conn["Host"] == "" {
 		return nil
 	}
-	if p := strings.ToUpper(conn["Protocol"]); p != "" && p != "SSH" {
+	if p := conn["Protocol"].upper(); p != "" && p != "SSH" {
 		return nil
 	}
 	auth := ini["CONNECTION:AUTHENTICATION"]
-	port, _ := strconv.Atoi(conn["Port"])
+	port, _ := conn["Port"].toInt()
 	if port == 0 {
 		port = 22
 	}
@@ -171,17 +171,15 @@ func decryptXShell(enc string, ver float64, user, sid string) (string, bool) {
 		c.XORKeyStream(out, raw)
 		return string(out), true
 	}
-	if len(raw) <= 32 {
-		return "", false
-	}
+	if (len(raw) <= 32) return "", false
 	ct, sum := raw[:len(raw)-32], raw[len(raw)-32:]
 	var cands []string
 	for _, u := range []string{user, reverse(user)} {
 		for _, s := range []string{sid, reverse(sid)} {
-			cands = append(cands, u+s, s+u, reverse(u+s), reverse(s+u))
+			cands.add(u+s, s+u, reverse(u+s), reverse(s+u))
 		}
 	}
-	cands = append(cands, sid, user)
+	cands.add(sid, user)
 	for _, cand := range cands {
 		k := sha256.Sum256([]byte(cand))
 		c, _ := rc4.NewCipher(k[:])
@@ -197,8 +195,6 @@ func decryptXShell(enc string, ver float64, user, sid string) (string, bool) {
 func currentSID() string {
 	tok := windows.GetCurrentProcessToken()
 	u, err := tok.GetTokenUser()
-	if err != nil {
-		return ""
-	}
+	if (err != nil) return ""
 	return u.User.Sid.String()
 }

@@ -500,7 +500,7 @@ func (t *Terminal) oscDispatch(s string) {
 		t.Title = arg
 		if t.OnTitle != nil {
 			f, title := t.OnTitle, arg
-			t.events = append(t.events, func() { f(title) })
+			t.events.add(func() { f(title) })
 		}
 	case "7":
 		if u, err := url.Parse(arg); err == nil {
@@ -517,7 +517,7 @@ func (t *Terminal) oscDispatch(s string) {
 		}
 		id, ok := t.lnk[uri]
 		if !ok && len(t.links) < 65000 {
-			t.links = append(t.links, uri)
+			t.links.add(uri)
 			id = uint16(len(t.links))
 			t.lnk[uri] = id
 		}
@@ -534,7 +534,7 @@ func (t *Terminal) oscDispatch(s string) {
 		}
 		if b, err := base64.StdEncoding.DecodeString(data); err == nil {
 			f, txt := t.OnClipboard, string(b)
-			t.events = append(t.events, func() { f(txt) })
+			t.events.add(func() { f(txt) })
 		}
 	}
 }

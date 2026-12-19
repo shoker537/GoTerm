@@ -160,7 +160,7 @@ func (tv *TermView) Layout(gtx layout.Context) layout.Dimensions {
 	t.Unlock()
 	for l, rc := range tv.cache {
 		if rc.gen < tv.gen-2 {
-			delete(tv.cache, l)
+			tv.cache.delete(l)
 		}
 	}
 	if sbLen > 0 && view > 0 { // scrollbar

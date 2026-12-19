@@ -154,7 +154,7 @@ func (a *App) layoutConnAnim(gtx layout.Context, t *Tab, area image.Point) {
 			var rows []layout.FlexChild
 			for i, name := range stageNames {
 				i, name := i, name
-				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				rows.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return a.stageRow(gtx, i, name, int(t.stage), now, fade)
 				}))
 			}

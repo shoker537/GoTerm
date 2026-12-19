@@ -51,7 +51,7 @@ func parseClawdCommand(text, id string) string {
 			return ""
 		}
 	}
-	return strings.TrimSpace(req.Command)
+	return req.Command.trim()
 }
 
 // Both idle and done may arrive for the same response. Consume the ID once.
@@ -96,7 +96,7 @@ func (s *clawdState) completeReply() {
 			s.cur = tt.cur
 			s.finish()
 			if tt.t.gen != tt.gen || tt.t.state != tabOnline {
-				s.chat().msgs = append(s.chat().msgs, &chatMsg{role: "error", text: "Сессия изменилась. Вывод не отправлен."})
+				s.chat().msgs.add(&chatMsg{role: "error", text: "Сессия изменилась. Вывод не отправлен."})
 				return
 			}
 			data, _ := json.Marshal(map[string]string{"command": cmd, "output": out})

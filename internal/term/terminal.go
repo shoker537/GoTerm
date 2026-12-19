@@ -127,7 +127,7 @@ func (t *Terminal) execute(r rune) {
 	switch r {
 	case 0x07:
 		if t.OnBell != nil {
-			t.events = append(t.events, t.OnBell)
+			t.events.add(t.OnBell)
 		}
 	case 0x08:
 		if t.cx > 0 {
@@ -212,7 +212,7 @@ func (t *Terminal) print(r rune) {
 	c.W = uint8(w)
 	l.Cells[t.cx] = c
 	if l.Comb != nil {
-		delete(l.Comb, t.cx)
+		l.Comb.delete(t.cx)
 	}
 	if w == 2 {
 		c2 := t.tmpl
@@ -275,7 +275,7 @@ func (t *Terminal) scrollUp(n int) {
 }
 
 func (t *Terminal) pushScrollback(l *Line) {
-	t.sb = append(t.sb, l)
+	t.sb.add(l)
 	if t.view > 0 {
 		t.view++
 	}
@@ -346,7 +346,7 @@ func (t *Terminal) eraseCells(l *Line, from, to int) {
 	for i := from; i < to; i++ {
 		l.Cells[i] = b
 		if l.Comb != nil {
-			delete(l.Comb, i)
+			l.Comb.delete(i)
 		}
 	}
 	t.touch(l)
@@ -543,7 +543,7 @@ func (t *Terminal) resizeScreen(lp *[]*Line, cols, rows int, main bool) {
 			}
 		}
 		for ; need > 0; need-- {
-			lines = append(lines, t.newLine())
+			lines.add(t.newLine())
 		}
 		t.cols = saveCols
 	}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 )
 
 // Msg is a chat message.
@@ -108,7 +107,7 @@ func callTool(ctx context.Context, tools Tools, name, raw string) (string, bool)
 			Command    string `json:"command"`
 			TimeoutSec int    `json:"timeout_sec"`
 		}
-		if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
+		if err := json.Unmarshal([]byte(raw), &in); err != nil || in.Command.isBlank() {
 			return "invalid input: expected {\"command\": string}", true
 		}
 		if in.TimeoutSec <= 0 {
@@ -118,7 +117,7 @@ func callTool(ctx context.Context, tools Tools, name, raw string) (string, bool)
 		if err != nil {
 			return err.Error(), true
 		}
-		if strings.TrimSpace(out) == "" {
+		if out.isBlank() {
 			out = "(no output)"
 		}
 		return out, false
@@ -139,14 +138,14 @@ func callTool(ctx context.Context, tools Tools, name, raw string) (string, bool)
 func mergeHistory(h []Msg) []Msg {
 	var out []Msg
 	for _, m := range h {
-		if strings.TrimSpace(m.Text) == "" {
+		if m.Text.isBlank() {
 			continue
 		}
 		if n := len(out); n > 0 && out[n-1].Role == m.Role {
 			out[n-1].Text += "\n\n" + m.Text
 			continue
 		}
-		out = append(out, m)
+		out.add(m)
 	}
 	return out
 }

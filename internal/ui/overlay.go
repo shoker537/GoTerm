@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"math"
+	"sync"
 	"time"
 
 	"gioui.org/font"
@@ -20,7 +21,8 @@ import (
 
 func sin(x float32) float64 { return math.Sin(float64(x)) }
 
-func localShells() [][2]string { return sess.LocalShells() }
+// Keep PATH lookups out of repeated home page frames.
+var localShells = sync.OnceValue(sess.LocalShells)
 
 // ---- context menu ----
 
@@ -95,12 +97,12 @@ func (m *ctxMenu) layout(gtx layout.Context, a *App) {
 		for _, it := range m.items {
 			it := it
 			if it.sep {
-				ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, divider)
 				}))
 				continue
 			}
-			ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.menuRow(gtx, it) }))
+			ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.menuRow(gtx, it) }))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, ch...)
 	})

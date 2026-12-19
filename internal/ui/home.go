@@ -104,9 +104,9 @@ func (p *homePage) layout(gtx layout.Context, a *App) layout.Dimensions {
 				for i, ac := range acts {
 					i, ac := i, ac
 					if i > 0 {
-						ch = append(ch, layout.Rigid(layout.Spacer{Width: 12}.Layout))
+						ch.add(layout.Rigid(layout.Spacer{Width: 12}.Layout))
 					}
-					ch = append(ch, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					ch.add(layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return a.tile(gtx, &p.actions[i], ac.ic, colBlue, ac.t, ac.d)
 					}))
 				}
@@ -147,16 +147,16 @@ func (a *App) hostGrid(gtx layout.Context, p *homePage, hosts []*store.Host) lay
 	for i := 0; i < len(hosts); i += perRow {
 		i := i
 		if i > 0 {
-			rows = append(rows, layout.Rigid(layout.Spacer{Height: 12}.Layout))
+			rows.add(layout.Rigid(layout.Spacer{Height: 12}.Layout))
 		}
-		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		rows.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			var ch []layout.FlexChild
 			for j := 0; j < perRow; j++ {
 				if j > 0 {
-					ch = append(ch, layout.Rigid(layout.Spacer{Width: 12}.Layout))
+					ch.add(layout.Rigid(layout.Spacer{Width: 12}.Layout))
 				}
 				if i+j >= len(hosts) {
-					ch = append(ch, layout.Flexed(1, layout.Spacer{}.Layout))
+					ch.add(layout.Flexed(1, layout.Spacer{}.Layout))
 					continue
 				}
 				h := hosts[i+j]
@@ -164,7 +164,7 @@ func (a *App) hostGrid(gtx layout.Context, p *homePage, hosts []*store.Host) lay
 				for clk.Clicked(gtx) {
 					a.openHost(h)
 				}
-				ch = append(ch, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				ch.add(layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.tile(gtx, clk, icServer, colBlue, h.Title(), h.Address()+" · "+ago(h.LastUsed))
 				}))
 			}

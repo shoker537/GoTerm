@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"slices"
 	"time"
 
 	"gioui.org/layout"
@@ -30,7 +29,7 @@ func (a *App) beginTabExit(t *Tab, index int) {
 		return
 	}
 	t.exit = &tabExit{before: index, selected: a.selectedTab() == t, settings: t == a.settingsTab}
-	a.closing = slices.Insert(a.closing, at, t)
+	a.closing.insert(at, t)
 	if a.w != nil {
 		a.w.Invalidate()
 	}
@@ -52,18 +51,18 @@ func (a *App) tabStripItems(gtx layout.Context) []*Tab {
 		}
 		elapsed := gtx.Now.Sub(e.start)
 		if elapsed >= tabExitDuration {
-			delete(a.anims, &t.tabClk)
-			delete(a.anims, &t.closeClk)
+			a.anims.delete(&t.tabClk)
+			a.anims.delete(&t.closeClk)
 			continue
 		}
 		p := clamp01(float32(elapsed) / float32(tabExitDuration))
 		e.remaining = 1 - p*p*(3-2*p)
 		e.width = easeOut(t.appear.v) * e.remaining
 		next := min(e.before, len(live))
-		items = append(items, live[pos:next]...)
+		items.add(live[pos:next]...)
 		pos = next
-		items = append(items, t)
-		keep = append(keep, t)
+		items.add(t)
+		keep.add(t)
 	}
 	clear(a.closing[len(keep):])
 	a.closing = keep

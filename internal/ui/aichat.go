@@ -39,9 +39,7 @@ func (m *chatMsg) parse() {
 	add := func(code bool, lang, text string) {
 		if !code {
 			text = strings.Trim(text, "\n")
-			if strings.TrimSpace(text) == "" {
-				return
-			}
+			if (text.isBlank()) return
 			text = cleanMarkdown(text)
 		}
 		var s *segment
@@ -51,11 +49,11 @@ func (m *chatMsg) parse() {
 			s = &segment{}
 		}
 		s.code, s.lang, s.text = code, lang, strings.TrimRight(text, "\n")
-		out = append(out, s)
+		out.add(s)
 	}
 	rest := m.text
 	for {
-		i := strings.Index(rest, "```")
+		i := rest.index("```")
 		if i < 0 {
 			add(false, "", rest)
 			break
@@ -65,10 +63,10 @@ func (m *chatMsg) parse() {
 		nl := strings.IndexByte(rest, '\n')
 		lang := ""
 		if nl >= 0 {
-			lang = strings.TrimSpace(rest[:nl])
+			lang = rest[:nl].trim()
 			rest = rest[nl+1:]
 		}
-		j := strings.Index(rest, "```")
+		j := rest.index("```")
 		if j < 0 {
 			add(true, lang, rest)
 			break
@@ -80,17 +78,18 @@ func (m *chatMsg) parse() {
 }
 
 func cleanMarkdown(s string) string {
-	lines := strings.Split(s, "\n")
+	lines := s.split("\n")
 	for i, l := range lines {
 		t := strings.TrimLeft(l, " ")
 		switch {
-		case strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "* "):
-			l = strings.Repeat(" ", len(l)-len(t)) + "• " + t[2:]
-		case strings.HasPrefix(t, "#"):
-			l = strings.TrimSpace(strings.TrimLeft(t, "#"))
+		case t.hasPrefix("- ") || t.hasPrefix("* "):
+			l = " ".repeat(len(l)-len(t)) + "• " + t[2:]
+		case t.hasPrefix("#"):
+			l = strings.TrimLeft(t, "#").trim()
 		}
-		l = strings.ReplaceAll(l, "**", "")
-		l = strings.ReplaceAll(l, "`", "")
+
+		l = l.replace("**", "")
+		l = l.replace("`", "")
 		lines[i] = l
 	}
 	return strings.Join(lines, "\n")
@@ -160,7 +159,7 @@ func (p *aiPanel) layoutMsg(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	case "error":
 		return card(gtx, mix(colMain, colRed, .1), 10, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := label(a.th, 13, strings.TrimSpace(m.text), colRed, font.Normal)
+				l := label(a.th, 13, m.text.trim(), colRed, font.Normal)
 				l.MaxLines = 0
 				return l.Layout(gtx)
 			})
@@ -171,16 +170,16 @@ func (p *aiPanel) layoutMsg(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 	m.parse()
 	var ch []layout.FlexChild
 	if len(m.plan) > 0 {
-		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutPlan(gtx, m) }))
+		ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutPlan(gtx, m) }))
 	}
 	for _, s := range m.segs {
 		s := s
-		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return p.layoutSeg(gtx, s) })
 		}))
 	}
 	if m.streaming {
-		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return hrow(gtx,
 				layout.Rigid(typingDots),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -265,7 +264,7 @@ func (p *aiPanel) layoutPlan(gtx layout.Context, m *chatMsg) layout.Dimensions {
 	var ch []layout.FlexChild
 	for _, it := range m.plan {
 		it := it
-		ch = append(ch, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		ch.add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				mark, col := "○", colDim
 				switch it.Status {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -134,21 +133,14 @@ func (s *Store) KnownHostsPath() string { return filepath.Join(s.dir, "known_hos
 func (s *Store) Save() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := writeJSON(filepath.Join(s.dir, "settings.json"), s.Settings); err != nil {
-		return err
-	}
+	Try(writeJSON(filepath.Join(s.dir, "settings.json"), s.Settings))
 	return writeJSON(filepath.Join(s.dir, "hosts.json"), s.Hosts)
 }
 
 func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
+	b := Try(json.MarshalIndent(v, "", "  "))
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
+	Try(os.WriteFile(tmp, b, 0o600))
 	return os.Rename(tmp, path)
 }
 
@@ -169,7 +161,7 @@ func (s *Store) RememberFolder(name string) {
 			return
 		}
 	}
-	s.Settings.Folders = append(s.Settings.Folders, name)
+	s.Settings.Folders.add(name)
 }
 
 // Groups returns sorted group names ("" last).
@@ -179,38 +171,38 @@ func (s *Store) Groups() []string {
 	for _, g := range s.Settings.Folders {
 		if g != "" && !seen[g] {
 			seen[g] = true
-			out = append(out, g)
+			out.add(g)
 		}
 	}
 	for _, h := range s.Hosts {
 		if !seen[h.Group] {
 			seen[h.Group] = true
-			out = append(out, h.Group)
+			out.add(h.Group)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i] == "" || out[j] == "" {
 			return out[j] == ""
 		}
-		return strings.ToLower(out[i]) < strings.ToLower(out[j])
+		return out[i].lower() < out[j].lower()
 	})
 	return out
 }
 
 // HostsIn returns hosts of a group sorted by name.
 func (s *Store) HostsIn(group, filter string) []*Host {
-	filter = strings.ToLower(filter)
+	filter = filter.lower()
 	var out []*Host
 	for _, h := range s.Hosts {
 		if h.Group != group {
 			continue
 		}
-		if filter != "" && !strings.Contains(strings.ToLower(h.Title()+" "+h.Address()+" "+h.Group), filter) {
+		if filter != "" && !(h.Title() + " " + h.Address() + " " + h.Group).lower().contains(filter) {
 			continue
 		}
-		out = append(out, h)
+		out.add(h)
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title()) < strings.ToLower(out[j].Title()) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Title().lower() < out[j].Title().lower() })
 	return out
 }
 
@@ -237,7 +229,7 @@ func (s *Store) Remove(id string) {
 // Merge adds imported hosts, skipping duplicates. Returns added count.
 func (s *Store) Merge(hosts []*Host) int {
 	key := func(h *Host) string {
-		return strings.ToLower(h.Host + "|" + itoa(h.Port) + "|" + h.User + "|" + h.Name)
+		return (h.Host + "|" + itoa(h.Port) + "|" + h.User + "|" + h.Name).lower()
 	}
 	seen := map[string]*Host{}
 	for _, h := range s.Hosts {
@@ -252,7 +244,7 @@ func (s *Store) Merge(hosts []*Host) int {
 			continue
 		}
 		h.ID = NewID()
-		s.Hosts = append(s.Hosts, h)
+		s.Hosts.add(h)
 		seen[key(h)] = h
 		n++
 	}

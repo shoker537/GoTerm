@@ -53,7 +53,7 @@ func (d *deleteFolderDialog) body(gtx layout.Context, a *App) layout.Dimensions 
 			kept := hosts[:0]
 			for _, h := range hosts {
 				if h.Group != d.group {
-					kept = append(kept, h)
+					kept.add(h)
 				}
 			}
 			clear(hosts[len(kept):])
@@ -129,7 +129,7 @@ func (a *App) changeFolder(old, next string) {
 				}
 				g = next
 			}
-			out = append(out, g)
+			out.add(g)
 		}
 		*list = out
 	}
@@ -143,9 +143,9 @@ func (a *App) changeFolder(old, next string) {
 		}
 		a.sb.revealFolder = &next
 	}
-	delete(set.FolderColors, old)
-	delete(a.sb.groupAnim, old)
-	delete(a.sb.groupClk, old)
+	set.FolderColors.delete(old)
+	a.sb.groupAnim.delete(old)
+	a.sb.groupClk.delete(old)
 	a.save()
 	a.w.Invalidate()
 }
@@ -191,7 +191,7 @@ func (d *folderPalette) body(gtx layout.Context, a *App) layout.Dimensions {
 		if d.buttons[i].Clicked(gtx) {
 			key := folderColors[i].key
 			if key == "" {
-				delete(set.FolderColors, d.group)
+				set.FolderColors.delete(d.group)
 			} else {
 				if set.FolderColors == nil {
 					set.FolderColors = make(map[string]string)

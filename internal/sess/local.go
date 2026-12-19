@@ -17,12 +17,12 @@ type Local struct {
 func LocalShells() [][2]string {
 	var out [][2]string
 	if p, err := exec.LookPath("pwsh.exe"); err == nil {
-		out = append(out, [2]string{"PowerShell 7", `"` + p + `" -NoLogo`})
+		out.add([2]string{"PowerShell 7", `"` + p + `" -NoLogo`})
 	}
-	out = append(out, [2]string{"Windows PowerShell", "powershell.exe -NoLogo"})
-	out = append(out, [2]string{"Командная строка", "cmd.exe"})
+	out.add([2]string{"Windows PowerShell", "powershell.exe -NoLogo"})
+	out.add([2]string{"Командная строка", "cmd.exe"})
 	if _, err := exec.LookPath("wsl.exe"); err == nil {
-		out = append(out, [2]string{"WSL", "wsl.exe ~"})
+		out.add([2]string{"WSL", "wsl.exe ~"})
 	}
 	return out
 }

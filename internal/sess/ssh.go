@@ -73,7 +73,7 @@ func DialSSH(ctx context.Context, cfg SSHConfig, progress func(Stage), pr Prompt
 
 	var methods []ssh.AuthMethod
 	if signers := loadSigners(cfg, pr); len(signers) > 0 {
-		methods = append(methods, ssh.PublicKeys(signers...))
+		methods.add(ssh.PublicKeys(signers...))
 	}
 	usedSaved := false
 	password := func() (string, error) {
@@ -87,11 +87,11 @@ func DialSSH(ctx context.Context, cfg SSHConfig, progress func(Stage), pr Prompt
 		}
 		return p, nil
 	}
-	methods = append(methods, ssh.RetryableAuthMethod(ssh.PasswordCallback(password), 3))
-	methods = append(methods, ssh.RetryableAuthMethod(ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
+	methods.add(ssh.RetryableAuthMethod(ssh.PasswordCallback(password), 3))
+	methods.add(ssh.RetryableAuthMethod(ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
 		ans := make([]string, len(qs))
 		for i, q := range qs {
-			if strings.Contains(strings.ToLower(q), "password") {
+			if q.lower().contains("password") {
 				p, err := password()
 				if err != nil {
 					return nil, err
@@ -99,7 +99,7 @@ func DialSSH(ctx context.Context, cfg SSHConfig, progress func(Stage), pr Prompt
 				ans[i] = p
 				continue
 			}
-			v, ok := pr.Secret(strings.TrimSpace(name+" "+instr), q)
+			v, ok := pr.Secret((name+" "+instr).trim(), q)
 			if !ok {
 				return nil, errors.New("отменено")
 			}
@@ -121,7 +121,7 @@ func DialSSH(ctx context.Context, cfg SSHConfig, progress func(Stage), pr Prompt
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cc)
 	if err != nil {
 		conn.Close()
-		if strings.Contains(err.Error(), "unable to authenticate") {
+		if err.Error().contains("unable to authenticate") {
 			return nil, errors.New("аутентификация не удалась: неверный логин, пароль или ключ")
 		}
 		return nil, err
@@ -195,7 +195,7 @@ func loadSigners(cfg SSHConfig, pr Prompter) []ssh.Signer {
 		paths = []string{cfg.KeyPath}
 	} else if home, err := os.UserHomeDir(); err == nil {
 		for _, n := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
-			paths = append(paths, filepath.Join(home, ".ssh", n))
+			paths.add(filepath.Join(home, ".ssh", n))
 		}
 	}
 	var out []ssh.Signer
@@ -221,7 +221,7 @@ func loadSigners(cfg SSHConfig, pr Prompter) []ssh.Signer {
 			sg, err = ssh.ParsePrivateKeyWithPassphrase(b, []byte(pass))
 		}
 		if err == nil {
-			out = append(out, sg)
+			out.add(sg)
 		}
 	}
 	return out
@@ -272,12 +272,12 @@ func removeHost(path, hostname string) {
 	}
 	n := knownhosts.Normalize(hostname)
 	var keep []string
-	for _, l := range strings.Split(string(b), "\n") {
+	for _, l := range string(b).split("\n") {
 		if f := strings.Fields(l); len(f) > 0 && f[0] == n {
 			continue
 		}
-		if strings.TrimSpace(l) != "" {
-			keep = append(keep, l)
+		if l.trim() != "" {
+			keep.add(l)
 		}
 	}
 	os.WriteFile(path, []byte(strings.Join(keep, "\n")+"\n"), 0o600)

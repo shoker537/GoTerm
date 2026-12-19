@@ -38,13 +38,13 @@ func (tv *TermView) paste(s string) {
 	if s == "" {
 		return
 	}
-	s = strings.ReplaceAll(s, "\r\n", "\r")
-	s = strings.ReplaceAll(s, "\n", "\r")
+	s = s.replace("\r\n", "\r")
+	s = s.replace("\n", "\r")
 	tv.T.Lock()
 	bp := tv.T.BracketedPaste
 	tv.T.Unlock()
 	if bp {
-		s = "\x1b[200~" + strings.ReplaceAll(s, "\x1b", "") + "\x1b[201~"
+		s = "\x1b[200~" + s.replace("\x1b", "") + "\x1b[201~"
 	}
 	tv.input([]byte(s))
 }
@@ -185,7 +185,7 @@ func (tv *TermView) onKey(gtx layout.Context, e key.Event) {
 		gtx.Execute(clipboard.ReadCmd{Tag: tv})
 		return
 	case ctrl && shift && (n == "F" || n == "T" || n == "W"):
-		tv.shortcut("ctrl+shift+" + strings.ToLower(n))
+		tv.shortcut("ctrl+shift+" + n.lower())
 		return
 	case ctrl && e.Name == key.NameTab:
 		if shift {

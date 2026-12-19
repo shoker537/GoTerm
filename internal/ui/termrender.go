@@ -171,11 +171,11 @@ func (tv *TermView) recordRow(gtx layout.Context, l *term.Line) op.CallOp {
 			if c2.R == 0 || c2.Attr&term.AttrHidden != 0 || f2 != fg || c2.Attr&(term.AttrBold|term.AttrItalic) != style || isBoxChar(c2.R) {
 				break
 			}
-			runes = append(runes, c2.R)
-			cols = append(cols, x)
+			runes.add(c2.R)
+			cols.add(x)
 			for _, cr := range l.Comb[x] {
-				runes = append(runes, cr)
-				cols = append(cols, x)
+				runes.add(cr)
+				cols.add(x)
 			}
 			x++
 		}
@@ -220,7 +220,7 @@ func (tv *TermView) drawRun(gtx layout.Context, ops *op.Ops, s string, cols []in
 	var line, cluster []text.Glyph
 	runeIdx := 0
 	for g, ok := sh.NextGlyph(); ok; g, ok = sh.NextGlyph() {
-		cluster = append(cluster, g)
+		cluster.add(g)
 		if g.Flags&text.FlagClusterBreak == 0 {
 			continue
 		}
@@ -230,7 +230,7 @@ func (tv *TermView) drawRun(gtx layout.Context, ops *op.Ops, s string, cols []in
 				cluster[i].X += dx
 				cluster[i].Y = int32(tv.base)
 			}
-			line = append(line, cluster...)
+			line.add(cluster...)
 		}
 		runeIdx += int(g.Runes)
 		cluster = cluster[:0]

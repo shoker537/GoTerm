@@ -84,7 +84,7 @@ func New(w *app.Window) *App {
 // post runs f on the UI goroutine.
 func (a *App) post(f func()) {
 	a.qmu.Lock()
-	a.queue = append(a.queue, f)
+	a.queue.add(f)
 	a.qmu.Unlock()
 	a.w.Invalidate()
 }

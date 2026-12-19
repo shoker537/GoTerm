@@ -132,7 +132,7 @@ func loadFonts() []font.FontFace {
 			if typeface != "" {
 				f.Font.Typeface = font.Typeface(typeface)
 			}
-			coll = append(coll, f)
+			coll.add(f)
 		}
 		return true
 	}
@@ -145,10 +145,10 @@ func loadFonts() []font.FontFace {
 	}
 	add("CascadiaMono.ttf", "Cascadia Mono")
 	for _, f := range gofont.Collection() {
-		coll = append(coll, f)
+		coll.add(f)
 		if !haveUI && f.Font.Typeface == "Go" {
 			f.Font.Typeface = "UI"
-			coll = append(coll, f)
+			coll.add(f)
 		}
 	}
 	add("seguisym.ttf", "")

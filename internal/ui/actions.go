@@ -16,9 +16,9 @@ func (a *App) openNewTabMenu(p image.Point) {
 	var items []*menuItem
 	for _, sh := range localShells() {
 		sh := sh
-		items = append(items, &menuItem{ic: icTerminal, text: sh[0], action: func() { a.openLocal(sh[0], sh[1]) }})
+		items.add(&menuItem{ic: icTerminal, text: sh[0], action: func() { a.openLocal(sh[0], sh[1]) }})
 	}
-	items = append(items, &menuItem{sep: true},
+	items.add(&menuItem{sep: true},
 		&menuItem{ic: icBolt, text: "Быстрое подключение", action: a.openQuickConnect},
 		&menuItem{ic: icAdd, text: "Новый хост", action: func() { a.openHostEditor(nil) }},
 	)
@@ -28,9 +28,9 @@ func (a *App) openNewTabMenu(p image.Point) {
 		}
 		h := h
 		if len(items) == len(localShells())+3 {
-			items = append(items, &menuItem{sep: true})
+			items.add(&menuItem{sep: true})
 		}
-		items = append(items, &menuItem{ic: icHistory, text: h.Title(), hint: h.Host, action: func() { a.openHost(h) }})
+		items.add(&menuItem{ic: icHistory, text: h.Title(), hint: h.Host, action: func() { a.openHost(h) }})
 	}
 	a.showMenu(p, items)
 }
@@ -55,9 +55,9 @@ func (a *App) openTermMenu(t *Tab, p image.Point) {
 		}},
 	}
 	if t.Host != nil || t.state != tabOnline {
-		items = append(items, &menuItem{ic: icRefresh, text: "Переподключить", action: func() { a.connect(t) }})
+		items.add(&menuItem{ic: icRefresh, text: "Переподключить", action: func() { a.connect(t) }})
 	}
-	items = append(items, &menuItem{ic: icClose, text: "Закрыть вкладку", hint: "Ctrl+Shift+W", action: func() { a.closeTab(t) }})
+	items.add(&menuItem{ic: icClose, text: "Закрыть вкладку", hint: "Ctrl+Shift+W", action: func() { a.closeTab(t) }})
 	a.showMenu(a.mouse, items)
 }
 
@@ -136,7 +136,7 @@ func (e *hostEditor) done() bool { return e.closed }
 func (e *hostEditor) cancel()    { e.closed = true }
 
 func (e *hostEditor) apply(a *App) *store.Host {
-	host := strings.TrimSpace(e.host.Text())
+	host := e.host.Text().trim()
 	if host == "" {
 		a.toast("Укажите адрес хоста")
 		return nil
@@ -144,20 +144,20 @@ func (e *hostEditor) apply(a *App) *store.Host {
 	h := e.h
 	if h == nil {
 		h = &store.Host{ID: store.NewID()}
-		a.st.Hosts = append(a.st.Hosts, h)
+		a.st.Hosts.add(h)
 	}
-	h.Name = strings.TrimSpace(e.name.Text())
+	h.Name = e.name.Text().trim()
 	a.st.RememberFolder(h.Group)
-	h.Group = strings.TrimSpace(e.group.Text())
+	h.Group = e.group.Text().trim()
 	a.st.RememberFolder(h.Group)
 	h.Host = host
-	h.Port, _ = strconv.Atoi(strings.TrimSpace(e.port.Text()))
+	h.Port, _ = e.port.Text().trim().toInt()
 	if h.Port == 0 {
 		h.Port = 22
 	}
-	h.User = strings.TrimSpace(e.user.Text())
+	h.User = e.user.Text().trim()
 	h.Password = store.Secret(e.pass.Text())
-	h.KeyPath = strings.TrimSpace(e.key.Text())
+	h.KeyPath = e.key.Text().trim()
 	a.save()
 	e.closed = true
 	return h
@@ -238,7 +238,7 @@ func (q *quickConnect) done() bool    { return q.closed }
 func (q *quickConnect) cancel()       { q.closed = true }
 
 func parseTarget(s string) *store.Host {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "ssh "))
+	s = (strings.TrimPrefix(s.trim(), "ssh ")).trim()
 	if s == "" {
 		return nil
 	}
@@ -246,9 +246,9 @@ func parseTarget(s string) *store.Host {
 	if u, rest, ok := strings.Cut(s, "@"); ok {
 		h.User, s = u, rest
 	}
-	if hp, p, ok := strings.Cut(s, ":"); ok && !strings.Contains(p, ":") {
+	if hp, p, ok := strings.Cut(s, ":"); ok && !p.contains(":") {
 		s = hp
-		h.Port, _ = strconv.Atoi(p)
+		h.Port, _ = p.toInt()
 	}
 	h.Host = s
 	return h

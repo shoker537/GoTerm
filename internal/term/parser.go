@@ -66,7 +66,7 @@ func (t *Terminal) Write(data []byte) (int, error) {
 	return n, nil
 }
 
-func (t *Terminal) reply(s string) { t.replies = append(t.replies, []byte(s)) }
+func (t *Terminal) reply(s string) { t.replies.add([]byte(s)) }
 
 func (t *Terminal) feed(r rune) {
 	p := &t.p
@@ -151,7 +151,7 @@ func (t *Terminal) feed(r rune) {
 			p.state = sStr
 			p.strEsc = false
 		case r >= 0x20 && r <= 0x2f:
-			p.inter = append(p.inter, byte(r))
+			p.inter.add(byte(r))
 			p.state = sEscInt
 		default:
 			p.state = sGround
@@ -159,7 +159,7 @@ func (t *Terminal) feed(r rune) {
 		}
 	case sEscInt:
 		if r >= 0x20 && r <= 0x2f {
-			p.inter = append(p.inter, byte(r))
+			p.inter.add(byte(r))
 			return
 		}
 		p.state = sGround
@@ -181,7 +181,7 @@ func (t *Terminal) feed(r rune) {
 				p.prefix = byte(r)
 			}
 		case r >= 0x20 && r <= 0x2f:
-			p.inter = append(p.inter, byte(r))
+			p.inter.add(byte(r))
 		case r >= 0x40 && r <= 0x7e:
 			if p.hasNum || len(p.cur) > 0 || len(p.groups) > 0 {
 				p.pushNum()
@@ -200,13 +200,13 @@ func (p *parser) pushNum() {
 	if p.hasNum {
 		v = p.num
 	}
-	p.cur = append(p.cur, v)
+	p.cur.add(v)
 	p.num, p.hasNum = 0, false
 }
 
 func (p *parser) pushGroup() {
 	if len(p.groups) < 64 {
-		p.groups = append(p.groups, p.cur)
+		p.groups.add(p.cur)
 	}
 	p.cur = nil
 }

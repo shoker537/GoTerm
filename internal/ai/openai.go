@@ -28,11 +28,11 @@ func (o *OpenAI) Stream(ctx context.Context, history []Msg, tools Tools, onDelta
 	if o.Key == "" {
 		return errors.New("не задан API-ключ ChatGPT — укажите его в настройках")
 	}
-	u := strings.TrimRight(strings.TrimSpace(o.URL), "/")
+	u := strings.TrimRight(o.URL.trim(), "/")
 	if u == "" {
 		u = "https://api.openai.com/v1"
 	}
-	if !strings.HasSuffix(u, "/chat/completions") {
+	if !u.hasSuffix("/chat/completions") {
 		u += "/chat/completions"
 	}
 	model := o.Model
@@ -41,12 +41,12 @@ func (o *OpenAI) Stream(ctx context.Context, history []Msg, tools Tools, onDelta
 	}
 	msgs := []any{map[string]any{"role": "system", "content": systemPrompt(tools)}}
 	for _, h := range mergeHistory(history) {
-		msgs = append(msgs, map[string]any{"role": h.Role, "content": h.Text})
+		msgs.add(map[string]any{"role": h.Role, "content": h.Text})
 	}
 	var toolDefs []any
 	if tools != nil {
 		for _, t := range toolSpecs {
-			toolDefs = append(toolDefs, map[string]any{"type": "function", "function": map[string]any{
+			toolDefs.add(map[string]any{"type": "function", "function": map[string]any{
 				"name": t.Name, "description": t.Desc, "parameters": t.Schema}})
 		}
 	}
@@ -64,14 +64,14 @@ func (o *OpenAI) Stream(ctx context.Context, history []Msg, tools Tools, onDelta
 		}
 		var tc []any
 		for _, c := range calls {
-			tc = append(tc, map[string]any{"id": c.ID, "type": "function",
+			tc.add(map[string]any{"id": c.ID, "type": "function",
 				"function": map[string]any{"name": c.Name, "arguments": c.Args.String()}})
 		}
 		am := map[string]any{"role": "assistant", "tool_calls": tc, "content": nil}
 		if text != "" {
 			am["content"] = text
 		}
-		msgs = append(msgs, am)
+		msgs.add(am)
 		for _, c := range calls {
 			out, isErr := callTool(ctx, tools, c.Name, c.Args.String())
 			if ctx.Err() != nil {
@@ -80,7 +80,7 @@ func (o *OpenAI) Stream(ctx context.Context, history []Msg, tools Tools, onDelta
 			if isErr {
 				out = "ERROR: " + out
 			}
-			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": c.ID, "content": out})
+			msgs.add(map[string]any{"role": "tool", "tool_call_id": c.ID, "content": out})
 		}
 	}
 	onDelta("\n\n_(остановлено: слишком много шагов подряд)_")
@@ -109,7 +109,7 @@ func (o *OpenAI) once(ctx context.Context, u string, body map[string]any, onDelt
 		if json.Unmarshal(b, &e) == nil && e.Error.Message != "" {
 			return "", nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error.Message)
 		}
-		return "", nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+		return "", nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b).trim())
 	}
 	var text strings.Builder
 	calls := map[int]*oaCall{}
@@ -117,10 +117,10 @@ func (o *OpenAI) once(ctx context.Context, u string, body map[string]any, onDelt
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
 	for sc.Scan() {
 		line := sc.Text()
-		if !strings.HasPrefix(line, "data:") {
+		if !line.hasPrefix("data:") {
 			continue
 		}
-		data := strings.TrimSpace(line[5:])
+		data := line[5:].trim()
 		if data == "[DONE]" {
 			break
 		}
@@ -168,12 +168,12 @@ func (o *OpenAI) once(ctx context.Context, u string, body map[string]any, onDelt
 	}
 	idx := make([]int, 0, len(calls))
 	for i := range calls {
-		idx = append(idx, i)
+		idx.add(i)
 	}
 	sort.Ints(idx)
 	var out []*oaCall
 	for _, i := range idx {
-		out = append(out, calls[i])
+		out.add(calls[i])
 	}
 	return text.String(), out, nil
 }

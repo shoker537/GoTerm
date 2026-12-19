@@ -3,7 +3,6 @@ package ui
 import (
 	"image"
 	"image/color"
-	"strings"
 
 	"gioui.org/font"
 	"gioui.org/io/event"
@@ -73,7 +72,7 @@ func (s *sidebar) toggle(g string) {
 			return
 		}
 	}
-	set.Collapsed = append(set.Collapsed, g)
+	set.Collapsed.add(g)
 	s.a.save()
 }
 
@@ -193,10 +192,10 @@ type hostRow struct {
 func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 	a := s.a
 	s.updateDrag(gtx)
-	filter := strings.TrimSpace(s.search.Text())
+	filter := s.search.Text().trim()
 	groups := a.st.Groups()
 	if len(groups) == 0 || groups[len(groups)-1] != "" {
-		groups = append(groups, "")
+		groups.add("")
 	}
 	var rows []hostRow
 	for gi, g := range groups {
@@ -229,7 +228,7 @@ func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 			s.groupAnim[g] = an
 		}
 		open := an.to(gtx, b2f(!s.collapsed(g) || filter != ""), 20)
-		rows = append(rows, hostRow{group: g, idx: gi})
+		rows.add(hostRow{group: g, idx: gi})
 		// Reveal the list from the top, clipping only its last visible row.
 		rowHeight := gtx.Dp(38)
 		remaining := int(float32(len(hosts)*rowHeight)*open + 0.5)
@@ -237,11 +236,11 @@ func (s *sidebar) layoutHosts(gtx layout.Context) layout.Dimensions {
 			if remaining <= 0 {
 				break
 			}
-			rows = append(rows, hostRow{group: g, idx: gi, host: h, height: min(rowHeight, remaining)})
+			rows.add(hostRow{group: g, idx: gi, host: h, height: min(rowHeight, remaining)})
 			remaining -= rowHeight
 		}
 	}
-	rows = append(rows, hostRow{idx: -1}, hostRow{idx: -2})
+	rows.add(hostRow{idx: -1}, hostRow{idx: -2})
 	dims := s.list.List.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
 		r := rows[i]
 		if r.idx == -2 {

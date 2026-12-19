@@ -4,14 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"GoTerm/internal/store"
 )
 
 // ClawdExistingAuth finds a ready key: CLAWD_TOKEN, ClawdCli or ClawdApp auth.bin.
 func ClawdExistingAuth() (*ClawdAuth, string) {
-	if t := strings.TrimSpace(os.Getenv("CLAWD_TOKEN")); t != "" {
+	if t := os.Getenv("CLAWD_TOKEN").trim(); t != "" {
 		return &ClawdAuth{Token: t}, "CLAWD_TOKEN"
 	}
 	ad := os.Getenv("APPDATA")

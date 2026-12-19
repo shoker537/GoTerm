@@ -4,7 +4,6 @@ import (
 	"GoTerm/internal/store"
 	"gioui.org/layout"
 	"gioui.org/widget"
-	"strings"
 )
 
 type folderDialog struct {
@@ -25,10 +24,10 @@ func (a *App) openFolderDialog(h *store.Host) {
 	if h != nil {
 		for _, g := range a.st.Groups() {
 			if g != "" {
-				d.groups = append(d.groups, g)
+				d.groups.add(g)
 			}
 		}
-		d.groups = append(d.groups, "")
+		d.groups.add("")
 		d.buttons = make([]widget.Clickable, len(d.groups))
 	}
 	a.openModal(d)
@@ -68,10 +67,10 @@ func (d *folderDialog) body(gtx layout.Context, a *App) layout.Dimensions {
 		d.cancel()
 	}
 	if d.create.Clicked(gtx) {
-		name := strings.TrimSpace(d.name.Text())
-		exists := strings.EqualFold(name, "Без папки")
+		name := d.name.Text().trim()
+		exists := name.equalsIgnoreCase("Без папки")
 		for _, g := range a.st.Groups() {
-			if g != d.rename && strings.EqualFold(name, g) {
+			if g != d.rename && name.equalsIgnoreCase(g) {
 				exists = true
 			}
 		}

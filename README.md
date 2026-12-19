@@ -2,9 +2,13 @@
 
 GoTerm is a tabbed terminal and SSH client for Windows, written in Go with Gio. It brings local shells and remote SSH sessions into one window. The interface is in Russian.
 
-## Getting started
 
-To run GoTerm from source, install Go 1.27 or newer and run this from the repository root in PowerShell:
+### Warning
+This project uses [GoGo SDK](https://github.com/shoker537/GoGo)
+
+## Running from sources
+
+To run GoTerm from source, install Go 1.27.3 and GoGo SDK and run this from the repository root in PowerShell:
 
 ```powershell
 go run .

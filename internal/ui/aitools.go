@@ -36,13 +36,13 @@ type termTools struct {
 
 func newTermTools(p *aiPanel, c *chat, t *Tab) *termTools {
 	target := "local Windows PowerShell «" + t.Title + "»"
-	lc := strings.ToLower(t.LocalCmd)
+	lc := t.LocalCmd.lower()
 	switch {
 	case t.Host != nil:
 		target = "SSH " + t.Host.Address() + " — «" + t.Title + "»"
-	case strings.Contains(lc, "wsl"):
+	case lc.contains("wsl"):
 		target = "local WSL Linux shell «" + t.Title + "»"
-	case strings.Contains(lc, "cmd.exe"):
+	case lc.contains("cmd.exe"):
 		target = "local Windows cmd.exe «" + t.Title + "»"
 	}
 	return &termTools{p: p, c: c, t: t, gen: t.gen, target: target}
@@ -54,7 +54,7 @@ func (tt *termTools) Screen(n int) string {
 	tt.t.T.Lock()
 	s := tt.t.T.LastLines(n)
 	tt.t.T.Unlock()
-	return tailText(strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n "), 16000)
+	return tailText(strings.TrimRight(s.replace("\r\n", "\n"), "\n "), 16000)
 }
 
 // onUI runs f on the UI thread and waits for it.
@@ -67,17 +67,17 @@ func (tt *termTools) onUI(f func()) {
 // newReply starts a fresh assistant bubble below a command card.
 func (tt *termTools) newReply() {
 	r := &chatMsg{role: "assistant", streaming: true}
-	tt.c.msgs = append(tt.c.msgs, r)
+	tt.c.msgs.add(r)
 	tt.cur = r
 }
 
 func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (string, error) {
 	a := tt.p.a
-	card := &chatMsg{role: "cmd", cmd: strings.TrimSpace(cmd), target: tt.target, approve: make(chan int, 1)}
+	card := &chatMsg{role: "cmd", cmd: cmd.trim(), target: tt.target, approve: make(chan int, 1)}
 	tt.onUI(func() {
 		card.sessionID, card.generation = tt.t.ID, tt.gen
 		tt.cur.streaming = false
-		tt.c.msgs = append(tt.c.msgs, card)
+		tt.c.msgs.add(card)
 		if tt.c != tt.p.chats[aiClawd] && tt.c.autoRun && tt.c.autoTabID == tt.t.ID && tt.c.autoGen == tt.gen {
 			card.cmdState = cmdRunning
 			card.approve <- 1
@@ -183,7 +183,7 @@ func (tt *termTools) Run(ctx context.Context, cmd string, timeoutSec int) (strin
 		out = T.Text(term.Pos{Row: startRow, Col: 0}, term.Pos{Row: endRow, Col: cols})
 	}
 	T.Unlock()
-	out = tailText(strings.TrimRight(strings.ReplaceAll(out, "\r\n", "\n"), "\n "), 16000)
+	out = tailText(strings.TrimRight(out.replace("\r\n", "\n"), "\n "), 16000)
 	if note != "" {
 		out += "\n" + note
 	}
@@ -214,7 +214,7 @@ func tailText(s string, n int) string {
 }
 
 func lastLinesOf(s string, n int) string {
-	ls := strings.Split(s, "\n")
+	ls := s.split("\n")
 	if len(ls) > n {
 		ls = append([]string{"…"}, ls[len(ls)-n:]...)
 	}
@@ -227,15 +227,15 @@ func (p *aiPanel) history(c *chat) []ai.Msg {
 	for _, x := range c.msgs {
 		switch x.role {
 		case "user":
-			h = append(h, ai.Msg{Role: "user", Text: x.apiText})
+			h.add(ai.Msg{Role: "user", Text: x.apiText})
 		case "assistant":
-			h = append(h, ai.Msg{Role: "assistant", Text: x.text})
+			h.add(ai.Msg{Role: "assistant", Text: x.text})
 		case "cmd":
 			switch x.cmdState {
 			case cmdDone:
-				h = append(h, ai.Msg{Role: "assistant", Text: "[I ran in " + x.target + ": " + x.cmd + "]\n```\n" + tailText(x.output, 3000) + "\n```"})
+				h.add(ai.Msg{Role: "assistant", Text: "[I ran in " + x.target + ": " + x.cmd + "]\n```\n" + tailText(x.output, 3000) + "\n```"})
 			case cmdDenied:
-				h = append(h, ai.Msg{Role: "assistant", Text: "[The user declined the command: " + x.cmd + "]"})
+				h.add(ai.Msg{Role: "assistant", Text: "[The user declined the command: " + x.cmd + "]"})
 			}
 		}
 	}
@@ -247,7 +247,7 @@ func (p *aiPanel) submit(c *chat, text string) {
 		p.a.toast("Дождитесь завершения входа в ChatGPT")
 		return
 	}
-	text = strings.TrimSpace(text)
+	text = text.trim()
 	if text == "" || c.busy {
 		return
 	}
@@ -258,7 +258,7 @@ func (p *aiPanel) submit(c *chat, text string) {
 			m.ctxLines = n
 		}
 	}
-	c.msgs = append(c.msgs, m)
+	c.msgs.add(m)
 	c.input.SetText("")
 	// Only the session that is on screen right now is given to the assistant.
 	var tools ai.Tools
@@ -283,7 +283,7 @@ func (p *aiPanel) submit(c *chat, text string) {
 	hist := p.history(c)
 
 	reply := &chatMsg{role: "assistant", streaming: true}
-	c.msgs = append(c.msgs, reply)
+	c.msgs.add(reply)
 	if tt != nil {
 		tt.cur = reply
 	}
@@ -304,17 +304,17 @@ func (p *aiPanel) submit(c *chat, text string) {
 			last.streaming = false
 			c.busy = false
 			if err != nil && ctx.Err() == nil {
-				if strings.TrimSpace(last.text) == "" {
+				if last.text.isBlank() {
 					last.role = "error"
 				}
 				last.text += "\n" + err.Error()
 			}
 			kept := c.msgs[:0]
 			for _, x := range c.msgs {
-				if x.role == "assistant" && strings.TrimSpace(x.text) == "" {
+				if x.role == "assistant" && x.text.isBlank() {
 					continue
 				}
-				kept = append(kept, x)
+				kept.add(x)
 			}
 			c.msgs = kept
 		})
@@ -389,7 +389,7 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 				}
 				switch m.cmdState {
 				case cmdPending:
-					ch = append(ch,
+					ch.add(
 						layout.Rigid(layout.Spacer{Height: 10}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return hrow(gtx,
@@ -419,13 +419,13 @@ func (p *aiPanel) layoutCmd(gtx layout.Context, c *chat, m *chatMsg) layout.Dime
 						}),
 					)
 				case cmdRunning:
-					ch = append(ch,
+					ch.add(
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
 						layout.Rigid(typingDots),
 					)
 				}
 				if m.output != "" {
-					ch = append(ch,
+					ch.add(
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X

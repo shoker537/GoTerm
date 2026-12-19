@@ -14,7 +14,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -84,7 +83,7 @@ func (s *PlanSession) exchange(ctx context.Context, v url.Values) error {
 	if err := postForm(ctx, issuer+"/api/accounts/oauth/token", v, &n); err != nil {
 		return err
 	}
-	if n.Access == "" || n.Refresh == "" || n.Lifetime <= 0 || !slices.Contains(strings.Fields(n.Scope), planScope) {
+	if n.Access == "" || n.Refresh == "" || n.Lifetime <= 0 || !strings.Fields(n.Scope).contains(planScope) {
 		return errors.New("ChatGPT не предоставил доступ к лимитам тарифа")
 	}
 	n.Expiry = time.Now().Add(time.Duration(n.Lifetime) * time.Second)
@@ -171,7 +170,7 @@ func (s PlanSession) Revoke(ctx context.Context) error {
 	var meta struct {
 		URL string `json:"revocation_endpoint"`
 	}
-	if p.Claims(&meta) != nil || !strings.HasPrefix(meta.URL, issuer+"/") {
+	if p.Claims(&meta) != nil || !meta.URL.hasPrefix(issuer+"/") {
 		return errors.New("Недоступен отзыв доступа ChatGPT")
 	}
 	return postForm(ctx, meta.URL, url.Values{"token": {s.Refresh}, "token_type_hint": {"refresh_token"}, "client_id": {s.Client}}, nil)
@@ -212,7 +211,7 @@ func (s *PlanSession) Catalog(ctx context.Context) error {
 	s.Models = nil
 	for _, m := range list.Models {
 		if m.Visibility == "list" && m.Slug != "" {
-			s.Models = append(s.Models, m.Slug)
+			s.Models.add(m.Slug)
 		}
 	}
 	if len(s.Models) == 0 {
@@ -240,20 +239,20 @@ func (p *PlanChat) Stream(ctx context.Context, h []Msg, tools Tools, delta func(
 		}
 		p.Save(s)
 	}
-	if !slices.Contains(s.Models, p.Model) {
+	if !s.Models.contains(p.Model) {
 		return errors.New("Выберите модель подписки в настройках")
 	}
 	input := []any{}
 	for _, m := range h {
 		if m.Text != "" {
-			input = append(input, map[string]string{"role": m.Role, "content": m.Text})
+			input.add(map[string]string{"role": m.Role, "content": m.Text})
 		}
 	}
 	req := map[string]any{"model": p.Model, "instructions": systemPrompt(tools), "store": false, "stream": true}
 	if tools != nil {
 		var defs []any
 		for _, t := range toolSpecs {
-			defs = append(defs, map[string]any{"type": "function", "name": t.Name, "description": t.Desc, "parameters": t.Schema, "strict": false})
+			defs.add(map[string]any{"type": "function", "name": t.Name, "description": t.Desc, "parameters": t.Schema, "strict": false})
 		}
 		req["tools"] = defs
 		req["parallel_tool_calls"] = false
@@ -275,7 +274,7 @@ func (p *PlanChat) Stream(ctx context.Context, h []Msg, tools Tools, delta func(
 			return err
 		}
 		for _, item := range items {
-			input = append(input, item)
+			input.add(item)
 		}
 		called := false
 		for _, item := range items {
@@ -300,7 +299,7 @@ func (p *PlanChat) Stream(ctx context.Context, h []Msg, tools Tools, delta func(
 			if failed {
 				out = "ERROR: " + out
 			}
-			input = append(input, map[string]string{"type": "function_call_output", "call_id": call.ID, "output": out})
+			input.add(map[string]string{"type": "function_call_output", "call_id": call.ID, "output": out})
 		}
 		if !called {
 			return nil

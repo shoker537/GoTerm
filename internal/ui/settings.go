@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"gioui.org/font"
@@ -72,21 +71,21 @@ func (p *settingsPage) apply(a *App) {
 	s.Theme, s.Accent = modes[p.mode], accents[p.accent]
 	s.FontFamily = fontFamilies[p.family]
 	s.CursorStyle = p.cursor
-	if v, err := strconv.Atoi(strings.TrimSpace(p.fontSize.Text())); err == nil && v >= 8 && v <= 40 {
+	if v, err := p.fontSize.Text().trim().toInt(); err == nil && v >= 8 && v <= 40 {
 		s.FontSize = float32(v)
 	}
-	if v, err := strconv.Atoi(strings.TrimSpace(p.scrollback.Text())); err == nil && v >= 100 {
+	if v, err := p.scrollback.Text().trim().toInt(); err == nil && v >= 100 {
 		s.Scrollback = v
 	}
 	s.CursorBlink, s.CopyOnSelect = p.blink.Value, p.copySel.Value
 	yoloChanged := s.AI.ClawdYolo != p.yolo.Value
 	s.AI.ClawdYolo = p.yolo.Value
-	s.AI.ClaudeURL = strings.TrimSpace(p.claudeURL.Text())
+	s.AI.ClaudeURL = p.claudeURL.Text().trim()
 	s.AI.ClaudeKey = storeSecret(p.claudeKey.Text())
-	s.AI.ClaudeModel = strings.TrimSpace(p.claudeModel.Text())
-	s.AI.OpenAIURL = strings.TrimSpace(p.openaiURL.Text())
+	s.AI.ClaudeModel = p.claudeModel.Text().trim()
+	s.AI.OpenAIURL = p.openaiURL.Text().trim()
 	s.AI.OpenAIKey = storeSecret(p.openaiKey.Text())
-	s.AI.OpenAIModel = strings.TrimSpace(p.openaiModel.Text())
+	s.AI.OpenAIModel = p.openaiModel.Text().trim()
 	if err := a.st.SaveSettings(); err != nil {
 		a.st.Settings = before
 		a.toast("Не удалось сохранить: " + err.Error())
@@ -185,21 +184,21 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			bad = page
 		}
 	}
-	size, err := strconv.Atoi(strings.TrimSpace(v.size))
+	size, err := v.size.trim().toInt()
 	if err != nil || size < 8 || size > 40 {
 		invalid(0, &p.fontSize, "Введите целое число от 8 до 40")
 		size = 14
 	}
-	if n, err := strconv.Atoi(strings.TrimSpace(v.history)); err != nil || n < 100 {
+	if n, err := v.history.trim().toInt(); err != nil || n < 100 {
 		invalid(0, &p.scrollback, "Введите не менее 100 строк")
 	}
 	checkAPI := func(i int, addr, key, model *widget.Editor) {
-		raw := strings.TrimSpace(addr.Text())
+		raw := addr.Text().trim()
 		u, err := url.Parse(raw)
-		if (raw != "" || strings.TrimSpace(key.Text()) != "") && (err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http")) {
+		if (raw != "" || key.Text().trim() != "") && (err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http")) {
 			invalid(i, addr, "Укажите адрес API с https:// или http://")
 		}
-		if strings.TrimSpace(key.Text()) != "" && strings.TrimSpace(model.Text()) == "" {
+		if key.Text().trim() != "" && model.Text().isBlank() {
 			invalid(i, model, "Укажите название модели")
 		}
 	}
@@ -223,9 +222,9 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			var rows []layout.FlexChild
 			for i, w := range ws {
 				if i > 0 {
-					rows = append(rows, layout.Rigid(layout.Spacer{Height: gap}.Layout))
+					rows.add(layout.Rigid(layout.Spacer{Height: gap}.Layout))
 				}
-				rows = append(rows, layout.Rigid(w))
+				rows.add(layout.Rigid(w))
 			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(g, rows...)
 		}
@@ -262,9 +261,9 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			var ch []layout.FlexChild
 			for i, w := range ws {
 				if i > 0 {
-					ch = append(ch, layout.Rigid(layout.Spacer{Width: 8}.Layout))
+					ch.add(layout.Rigid(layout.Spacer{Width: 8}.Layout))
 				}
-				ch = append(ch, layout.Flexed(1, w))
+				ch.add(layout.Flexed(1, w))
 			}
 			return layout.Flex{}.Layout(g, ch...)
 		}
@@ -272,7 +271,7 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 	choice := func(btns []widget.Clickable, names []string, current int, nav bool) layout.Widget {
 		var items []layout.Widget
 		for i, name := range names {
-			items = append(items, func(g layout.Context) layout.Dimensions {
+			items.add(func(g layout.Context) layout.Dimensions {
 				b := &btns[i]
 				return b.Layout(g, func(g layout.Context) layout.Dimensions {
 					pointer.CursorPointer.Add(g.Ops)
@@ -383,7 +382,7 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 		addr, k, m := &p.claudeURL, &p.claudeKey, &p.claudeModel
 		hint := "https://api.anthropic.com"
 		if p.page == 2 {
-			sections = append(sections, panel("Аккаунт ChatGPT", icChat, note("Вход, выбор тарифа и модели действуют сразу.", colDim), func(g layout.Context) layout.Dimensions { return p.plan.layout(g, a) }))
+			sections.add(panel("Аккаунт ChatGPT", icChat, note("Вход, выбор тарифа и модели действуют сразу.", colDim), func(g layout.Context) layout.Dimensions { return p.plan.layout(g, a) }))
 			addr, k, m = &p.openaiURL, &p.openaiKey, &p.openaiModel
 			hint = "https://api.openai.com/v1"
 		}
@@ -391,7 +390,7 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 		if p.page == 2 {
 			help += " Тариф ChatGPT не покрывает запросы через API."
 		}
-		sections = append(sections, panel(settingsNames[p.page]+" API", icLock,
+		sections.add(panel(settingsNames[p.page]+" API", icLock,
 			field("Адрес API", addr, hint), field("API-ключ", k, "Вставьте ключ"), note(help, colDim), field("Модель", m, "Идентификатор модели")))
 	case 3:
 		state := "Войдите через Telegram, чтобы подключить Clawd."
@@ -405,7 +404,7 @@ func (p *settingsPage) layout(gtx layout.Context, a *App) layout.Dimensions {
 			return a.button(g, &p.clawdLogin, nil, "Войти через Telegram", 1)
 		}), panel("Доступ к компьютеру", icLock, sw(&p.yolo, "Действия без подтверждения", "Clawd сможет выполнять действия на ПК без запроса разрешения."))}
 		if p.yolo.Value {
-			sections = append(sections, note("При включённом доступе действия могут изменить файлы и настройки ПК.", colYellow))
+			sections.add(note("При включённом доступе действия могут изменить файлы и настройки ПК.", colYellow))
 		}
 	}
 	pad := unit.Dp(20)

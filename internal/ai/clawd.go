@@ -40,16 +40,10 @@ type ClawdAuth struct {
 
 func clawdPost(ctx context.Context, path string, in, out any) error {
 	b, _ := json.Marshal(in)
-	req, err := http.NewRequestWithContext(ctx, "POST", clawdAuthBase+path, bytes.NewReader(b))
-	if err != nil {
-		return err
-	}
+	req := Try(http.NewRequestWithContext(ctx, "POST", clawdAuthBase+path, bytes.NewReader(b)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", clawdUA)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
+	resp := Try(http.DefaultClient.Do(req))
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode/100 != 2 {
@@ -57,7 +51,7 @@ func clawdPost(ctx context.Context, path string, in, out any) error {
 		json.Unmarshal(body, &e)
 		msg := e.Error + e.Text
 		if msg == "" {
-			msg = strings.TrimSpace(string(body))
+			msg = string(body).trim()
 		}
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
 	}
@@ -94,7 +88,7 @@ func (l *ClawdLogin) Poll(ctx context.Context) (string, error) {
 // Code finishes login with the code from the bot.
 func (l *ClawdLogin) Code(ctx context.Context, code string) (*ClawdAuth, error) {
 	var a ClawdAuth
-	err := clawdPost(ctx, "code", map[string]string{"id": l.ID, "secret": l.Secret, "code": strings.TrimSpace(code)}, &a)
+	err := clawdPost(ctx, "code", map[string]string{"id": l.ID, "secret": l.Secret, "code": code.trim()}, &a)
 	if err == nil && a.Token == "" {
 		err = errors.New("сервер не вернул ключ")
 	}
@@ -106,7 +100,7 @@ func ClawdPCID() string {
 	la := os.Getenv("LOCALAPPDATA")
 	for _, p := range []string{filepath.Join(la, "ChaiLink", "id"), filepath.Join(la, "Clawd", "link-id")} {
 		if b, err := os.ReadFile(p); err == nil {
-			return strings.TrimSpace(string(b))
+			return string(b).trim()
 		}
 	}
 	return ""
