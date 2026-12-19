@@ -208,7 +208,8 @@ func (w *Window) validateAndProcess(size image.Point, sync bool, frame *op.Ops, 
 }
 
 func (w *Window) frame(frame *op.Ops, viewport image.Point) error {
-	if runtime.GOOS == "js" {
+	// GoTerm extends the DWM frame through the client area for Mica.
+	if runtime.GOOS == "js" || runtime.GOOS == "windows" {
 		// Use transparent black when Gio is embedded, to allow mixing of Gio and
 		// foreign content below.
 		w.gpu.Clear(color.NRGBA{A: 0x00, R: 0x00, G: 0x00, B: 0x00})

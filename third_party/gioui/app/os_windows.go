@@ -374,6 +374,15 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 		w.hwnd = 0
 		windows.PostQuitMessage(0)
 		return 0
+	case windows.WM_NCACTIVATE:
+		if !w.config.Decorated {
+			// Accept activation changes without invoking native caption painting.
+			return 1
+		}
+	case 0x0085, 0x00AE, 0x00AF: // WM_NCPAINT, WM_NCUAHDRAWCAPTION, WM_NCUAHDRAWFRAME
+		if !w.config.Decorated {
+			return 0
+		}
 	case windows.WM_NCCALCSIZE:
 		if w.config.Decorated {
 			// Let Windows handle decorations.
@@ -882,6 +891,8 @@ func (w *window) Configure(options []Option) {
 	w.config.TopMost = cnf.TopMost
 	winStyle := uintptr(windows.WS_OVERLAPPEDWINDOW)
 	style &^= winStyle
+	// Keep WS_CAPTION for native minimize, maximize and restore animations.
+	// WM_NCCALCSIZE leaves the entire frame available to the client.
 	switch cnf.Mode {
 	case Minimized:
 		style |= winStyle
@@ -934,8 +945,8 @@ func (w *window) Configure(options []Option) {
 
 	// Note: these invocation all trigger the windows callback method which may process a pending system.ActionCenter
 	// action, so SetWindowPos should come first so as to not "overwrite" system.ActionCenter.
-	windows.SetWindowPos(w.hwnd, hwndAfter, x, y, width, height, swpStyle)
 	windows.SetWindowLong(w.hwnd, windows.GWL_STYLE, style)
+	windows.SetWindowPos(w.hwnd, hwndAfter, x, y, width, height, swpStyle)
 	windows.ShowWindow(w.hwnd, showMode)
 }
 
