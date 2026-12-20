@@ -18,7 +18,7 @@ type loginControls struct {
 
 func (p *aiPanel) swapGPTChat() {
 	if p.otherGPT == nil {
-		p.otherGPT = &chat{}
+		p.otherGPT = &chat{attachCtx: true}
 		p.otherGPT.input.Submit = true
 		p.otherGPT.list.Axis = layout.Vertical
 		p.otherGPT.list.ScrollToEnd = true
@@ -163,7 +163,6 @@ func (u *loginControls) layout(gtx layout.Context, a *App) layout.Dimensions {
 type enginePicker struct {
 	engine, model, requested string
 	requestID                int
-	buttons                  [2]widget.Clickable
 }
 
 func (s *clawdState) readModel(e ai.ClawdEvent) {
@@ -179,11 +178,15 @@ func (s *clawdState) readModel(e ai.ClawdEvent) {
 		}
 	}
 	if info.Engine != "" {
-		if s.picker.requested != "" && s.picker.requested != info.Engine && e.T == "usage" {
+		if s.picker.requested != "" && s.picker.requested != info.Engine {
 			return
 		}
 		if s.picker.engine != info.Engine {
 			s.picker.model = ""
+		}
+		if s.picker.requested == info.Engine && s.p.a.st.Settings.AI.ClawdEngine != info.Engine {
+			s.p.a.st.Settings.AI.ClawdEngine = info.Engine
+			s.p.a.save()
 		}
 		s.picker.engine = info.Engine
 		s.picker.requested = ""
@@ -192,43 +195,23 @@ func (s *clawdState) readModel(e ai.ClawdEvent) {
 		s.picker.model = info.Model
 	}
 }
-func (s *clawdState) layoutPicker(gtx layout.Context) layout.Dimensions {
-	a := s.p.a
-	u := &s.picker
-	if !s.online || s.chat().busy {
-		gtx = gtx.Disabled()
+
+func (s *clawdState) selectEngine(id string) {
+	a, u := s.p.a, &s.picker
+	if s.c == nil || !s.online || !s.c.Send(map[string]string{"t": "prefs", "engine": id}) {
+		a.toast("Нет связи с Clawd")
+		return
 	}
-	var row []layout.FlexChild
-	for i, id := range []string{"claude", "codex"} {
-		b := &u.buttons[i]
-		for b.Clicked(gtx) {
-			if s.c != nil && s.c.Send(map[string]string{"t": "prefs", "engine": id}) {
-				u.requested = id
-				u.requestID++
-				seq := u.requestID
-				time.AfterFunc(8*time.Second, func() {
-					a.post(func() {
-						if u.requestID == seq && u.requested != "" {
-							u.requested = ""
-							a.toast("Clawd не подтвердил смену модели")
-						}
-					})
-				})
-				s.c.Send(map[string]string{"t": "usage"})
-			} else {
-				a.toast("Нет связи с Clawd")
+	u.requested = id
+	u.requestID++
+	seq := u.requestID
+	time.AfterFunc(8*time.Second, func() {
+		a.post(func() {
+			if seq == u.requestID && u.requested != "" {
+				u.requested = ""
+				a.toast("Clawd не подтвердил смену модели")
 			}
-		}
-		name := []string{"Claude", "Codex"}[i]
-		k := 0
-		if u.requested == id {
-			name += "…"
-		} else if u.engine == id {
-			k = 1
-		}
-		row.add(layout.Rigid(func(g layout.Context) layout.Dimensions {
-			return layout.Inset{Right: 6}.Layout(g, func(g layout.Context) layout.Dimensions { return a.button(g, b, nil, name, k) })
-		}))
-	}
-	return layout.Inset{Left: 12, Top: 6, Bottom: 6}.Layout(gtx, func(g layout.Context) layout.Dimensions { return hrow(g, row...) })
+		})
+	})
+	s.c.Send(map[string]string{"t": "usage"})
 }

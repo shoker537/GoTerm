@@ -95,6 +95,9 @@ func (s *clawdState) ensure() {
 	s.c.OnStatus = func(v string) {
 		a.post(func() {
 			s.online = v == "online"
+			if id := a.st.Settings.AI.ClawdEngine; s.online && (id == "claude" || id == "codex") {
+				s.selectEngine(id)
+			}
 			if !s.online {
 				s.cancelTurn()
 				s.picker.engine = ""
@@ -117,7 +120,6 @@ func (s *clawdState) ensure() {
 	s.c.OnEvent = func(e ai.ClawdEvent) { a.post(func() { s.onEvent(e) }) }
 	s.c.Start()
 }
-
 func (s *clawdState) chat() *chat { return s.p.chats[aiClawd] }
 
 func (s *clawdState) current() *chatMsg {

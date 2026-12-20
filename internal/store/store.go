@@ -65,6 +65,7 @@ type AISettings struct {
 	OpenAIURL   string `json:"openai_url"`
 	OpenAIKey   Secret `json:"openai_key"`
 	OpenAIModel string `json:"openai_model"`
+	ClawdEngine string `json:"clawd_engine,omitempty"`
 	ClawdToken  Secret `json:"clawd_token"`
 	ClawdUser   string `json:"clawd_user"`
 	ClawdYolo   bool   `json:"clawd_yolo"`

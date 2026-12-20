@@ -55,6 +55,7 @@ type chat struct {
 	send      widget.Clickable
 	attach    widget.Clickable
 	attachCtx bool
+	models    modelMenu
 	list      widget.List
 	focus     bool
 }
@@ -76,7 +77,7 @@ type aiPanel struct {
 func newAIPanel(a *App) *aiPanel {
 	p := &aiPanel{a: a, cur: aiClawd}
 	for i := range p.chats {
-		c := &chat{}
+		c := &chat{attachCtx: true}
 		c.input.Submit = true
 		c.list.Axis = layout.Vertical
 		c.list.ScrollToEnd = true
@@ -267,12 +268,7 @@ func (p *aiPanel) layoutPanel(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(divider),
-		layout.Rigid(func(g layout.Context) layout.Dimensions {
-			if p.cur == aiClawd && p.cw.authed() {
-				return p.cw.layoutPicker(g)
-			}
-			return layout.Dimensions{}
-		}),
+
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			if p.cur == aiClawd && !p.cw.authed() {
 				return p.cw.layoutLogin(gtx)
@@ -282,6 +278,7 @@ func (p *aiPanel) layoutPanel(gtx layout.Context) layout.Dimensions {
 			}
 			return p.layoutMessages(gtx, c)
 		}),
+		layout.Rigid(func(g layout.Context) layout.Dimensions { return p.layoutModels(g, c) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutInput(gtx, c) }),
 	)
 	return layout.Dimensions{Size: sz}
@@ -359,6 +356,12 @@ func (p *aiPanel) layoutInput(gtx layout.Context, c *chat) layout.Dimensions {
 			p.submit(c, c.input.Text())
 		}
 	}
+	for c.models.button.Clicked(gtx) {
+		p.toggleModels(c)
+	}
+	if c.busy {
+		c.models.open = false
+	}
 	for c.attach.Clicked(gtx) {
 		c.attachCtx = !c.attachCtx
 	}
@@ -374,7 +377,13 @@ func (p *aiPanel) layoutInput(gtx layout.Context, c *chat) layout.Dimensions {
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return hrow(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.chip(gtx, c) }),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return p.chip(gtx, &c.attach, c.attachCtx, icAttach, "Вывод терминала")
+							}),
+							layout.Rigid(layout.Spacer{Width: 6}.Layout),
+							layout.Rigid(func(g layout.Context) layout.Dimensions {
+								return p.chip(g, &c.models.button, c.models.open, icDown, p.modelCaption())
+							}),
 							layout.Flexed(1, layout.Spacer{}.Layout),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								ic := icSend
@@ -391,11 +400,11 @@ func (p *aiPanel) layoutInput(gtx layout.Context, c *chat) layout.Dimensions {
 	})
 }
 
-func (p *aiPanel) chip(gtx layout.Context, c *chat) layout.Dimensions {
+func (p *aiPanel) chip(gtx layout.Context, btn *widget.Clickable, on bool, ic iconT, title string) layout.Dimensions {
 	a := p.a
-	return c.attach.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		h := a.hov(&c.attach).to(gtx, b2f(c.attach.Hovered()), 18)
-		on := c.attachCtx
+	return btn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		h := a.hov(btn).to(gtx, b2f(btn.Hovered()), 18)
+
 		m := op.Record(gtx.Ops)
 		col := mix(colMuted, colText, h)
 		if on {
@@ -403,9 +412,9 @@ func (p *aiPanel) chip(gtx layout.Context, c *chat) layout.Dimensions {
 		}
 		d := layout.Inset{Top: 5, Bottom: 5, Left: 8, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return hrow(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon(gtx, icAttach, 14, col) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon(gtx, ic, 14, col) }),
 				layout.Rigid(layout.Spacer{Width: 4}.Layout),
-				layout.Rigid(label(a.th, 12, "Вывод терминала", col, font.Normal).Layout),
+				layout.Rigid(label(a.th, 12, title, col, font.Normal).Layout),
 			)
 		})
 		call := m.Stop()
