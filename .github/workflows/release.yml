@@ -19,14 +19,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+
+      - name: Download Go modules on the runner
+        run: go mod download all
+
       - name: Build Windows x64 executable
         run: |
-          docker run --rm --platform linux/amd64 \
+          docker run --rm --platform linux/amd64 --network none \
             --user "$(id -u):$(id -g)" \
             --env HOME=/tmp --env GOPATH=/tmp/go \
+            --env GOMODCACHE=/modules --env GOPROXY=off \
             --env GOTOOLCHAIN=local --env CGO_ENABLED=0 \
             --env GOOS=windows --env GOARCH=amd64 \
-            --volume "${{ github.workspace }}:/workspace" --workdir /workspace \
+            --volume "$(go env GOMODCACHE):/modules" \
+            --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
             ghcr.io/shoker537/gogo:1.27.3-trixie \
             go build -trimpath -ldflags="-s -w -H=windowsgui" -o GoTerm.exe .
 
